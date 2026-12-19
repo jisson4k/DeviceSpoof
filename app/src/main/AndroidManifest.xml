@@ -1,0 +1,24 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application
+        android:allowBackup="false"
+        android:label="Offline Device Mask"
+        android:description="@string/module_description"
+        android:theme="@style/AppTheme">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Read-only provider. It returns settings only to an explicitly configured target UID/package. -->
+        <provider
+            android:name=".ConfigProvider"
+            android:authorities="io.offline.devicemask.config"
+            android:exported="true"
+            android:grantUriPermissions="false" />
+    </application>
+</manifest>
