@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="app_name">设备伪装</string>
-    <string name="xposed_desc">设备伪装 — 按应用伪装设备型号、标识与运营商信息</string>
-</resources>
