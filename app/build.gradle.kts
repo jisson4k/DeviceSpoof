@@ -9,10 +9,10 @@ android {
 
     defaultConfig {
         applicationId = "io.offline.devicemask"
-        minSdk = 26
+        minSdk = 28
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 7
+        versionName = "0.5.3"
     }
 
     buildFeatures { buildConfig = true }
@@ -25,5 +25,5 @@ android {
 
 dependencies {
     // Compile against Modern Xposed API; the framework provides it at runtime.
-    compileOnly("io.github.libxposed:api:102.0.0")
+    compileOnly("io.github.libxposed:api:101.0.1")
 }

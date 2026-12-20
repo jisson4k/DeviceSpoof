@@ -1,4 +1,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
     <application
         android:allowBackup="false"
         android:label="Offline Device Mask"
@@ -14,7 +20,7 @@
             </intent-filter>
         </activity>
 
-        <!-- Read-only provider. It returns settings only to an explicitly configured target UID/package. -->
+        <!-- Read-only configuration bridge for LSPosed-loaded target processes. -->
         <provider
             android:name=".ConfigProvider"
             android:authorities="io.offline.devicemask.config"
