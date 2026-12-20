@@ -15,9 +15,9 @@ data class FieldDef(
 
 /** 字段表、分组、SharedPreferences 读写约定 */
 object SpoofSchema {
-    const val MODULE_PKG = "com.devicespoof.module"
+    const val MODULE_PKG = "io.github.yarbtu.devicespoof"
     const val PREFS = "devicespoof"
-    const val AUTHORITY = "com.devicespoof.module.config"
+    const val AUTHORITY = "io.github.yarbtu.devicespoof.config"
     const val BLOB_KEY = "json_blob"
     const val TARGETS_KEY = "targets"
 
