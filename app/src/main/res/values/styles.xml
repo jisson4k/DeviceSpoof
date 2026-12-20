@@ -1,5 +1,6 @@
 <resources>
-    <string name="module_description">Offline, per-app privacy testing overrides for LSPosed</string>
+<!-- styles.xml 里如需使用，用引用 -->
+<item name="...">@string/module_description</item>
     <style name="AppTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
         <item name="android:fontFamily">sans</item>
         <item name="android:colorAccent">#3569D4</item>
