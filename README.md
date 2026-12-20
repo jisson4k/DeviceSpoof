@@ -12,6 +12,8 @@
 - **语言地区下拉 + 模糊搜索**：语言地区字段右侧点「选择」打开下拉列表，可按 `en`、`日本`、`zh-TW` 等关键字模糊搜索；选中后**自动把时区设为该地区默认时区**（如 `ja-JP → Asia/Tokyo`）。手动输入语言地区后失焦也会自动匹配。
 - **生效应用模糊搜索**：生效应用选择框顶部有搜索框，可按应用名或包名模糊搜索（支持空格分词），勾选状态在过滤时不会丢失。
 - **按应用单独配置（v1.4.0，继承默认 + 单独覆盖）**：所有已勾选的生效应用默认共用一份「默认配置」；首页「当前编辑：默认配置」按钮可切换配置对象——选择「为某个已生效应用单独配置」会先复制一份默认配置作为该 APP 的初始配置，修改并保存后只对该 APP 生效，其它 APP 继续跟随默认。单独配置过的 APP 可随时点「恢复为跟随默认」删除。配置同步时远程偏好写入 `json_blob`（默认）与 `app_blobs`（`{包名: blob}`）；目标进程优先取自己包名的单独配置，没有则用默认配置；单独配置是否生效仍以默认配置的 `targets` 白名单为准。
+- **运营商 / 定位加强（v1.4.1）**：运营商相关除 `TelephonyManager.getSimOperator / getSimOperatorName / getNetworkOperator / getNetworkOperatorName / getSimCountryIso` 外，新增拦截 `TelephonyManager.getSimCarrierIdName / getSimSpecificCarrierIdName`、`ServiceState.getOperatorAlphaLong / getOperatorAlphaShort / getOperatorNumeric`、`SubscriptionInfo.getCarrierName / getDisplayName / getIsoCountryCode / getCountryIso / getMcc / getMnc / getMccString / getMncString`（覆盖通过 `SubscriptionManager` 读取运营商的 APP）。定位新增 `LocationManager.getCurrentLocation(...)`（Android 11+ 异步回调接口）。仍无法拦截 Google Play 服务 FusedLocationProviderClient 与 TelephonyCallback 推送。
+- **网卡 MAC 补漏（v1.4.3）**：新增 Hook `java.net.NetworkInterface.getHardwareAddress()`，对 `wlan* / eth* / swlan* / ap* / p2p*` 接口返回配置的 `wifi_mac`，防止设备信息类 APP 绕过 `WifiInfo.getMacAddress()` 读到真实 Wi-Fi MAC。
 - **逐项开关**：每个字段前有复选框，只对勾选且非空的字段生效。
 - **生效应用**：可指定只对某些应用生效；不选时作用于 LSPosed 作用域内的全部应用。
 - **配置同步**：通过 `XSharedPreferences` + 模块导出的 `ContentProvider` 双通道把配置传给被 Hook 的应用。

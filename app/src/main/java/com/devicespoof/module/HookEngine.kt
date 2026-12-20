@@ -8,13 +8,18 @@ import android.net.wifi.WifiInfo
 import android.os.Build
 import android.os.SystemClock
 import android.provider.Settings
+import android.telephony.ServiceState
+import android.telephony.SubscriptionInfo
 import android.telephony.TelephonyManager
 import android.util.Log
 import io.github.libxposed.api.XposedInterface
 import io.github.libxposed.api.XposedModule
 import java.lang.reflect.Executable
+import java.net.NetworkInterface
 import java.util.Locale
 import java.util.TimeZone
+import java.util.concurrent.Executor
+import java.util.function.Consumer
 
 /**
  * 真正的 Hook 实现（基于 libxposed API 101）：
@@ -47,7 +52,9 @@ class HookEngine(
         hookSerial()
         hookAndroidId()
         hookTelephony()
+        hookCarrierExtras()
         hookWifi()
+        hookNetworkInterfaces()
         hookBluetooth()
         hookLocation()
         hookTimeZone()
@@ -283,6 +290,82 @@ class HookEngine(
             if (value == null) continue
             hookAllByName(TelephonyManager::class.java, method, fixedHooker(value))
         }
+
+        // 运营商 ID 名称（Android 10+ 常用）
+        fields["sim_operator_name"]?.let { name ->
+            hookAllByName(TelephonyManager::class.java, "getSimCarrierIdName", fixedHooker(name))
+            hookAllByName(TelephonyManager::class.java, "getSimSpecificCarrierIdName", fixedHooker(name))
+        }
+    }
+
+    // ------------------------------------------------------------------ 运营商（订阅信息 / 服务状态）
+
+    /**
+     * 很多应用（尤其 Android 10+）不只调 TelephonyManager 的 getter，而是通过：
+     *  - SubscriptionManager.getActiveSubscriptionInfoList() -> SubscriptionInfo.getCarrierName()/getDisplayName()/getMcc()/getMnc()/getIsoCountryCode()
+     *  - TelephonyManager.getServiceState() -> ServiceState.getOperatorAlphaLong()/getOperatorNumeric()
+     *  - TelephonyManager.getSimCarrierIdName()
+     * 读取运营商。这里一并拦截，避免只改 getSimOperator 却仍读到真实运营商。
+     */
+    private fun hookCarrierExtras() {
+        val name = fields["sim_operator_name"]
+        val code = fields["sim_operator"]
+        val country = fields["sim_country"]
+
+        try {
+            if (name != null) {
+                hookAllByName(SubscriptionInfo::class.java, "getCarrierName", fixedHooker(name))
+                hookAllByName(SubscriptionInfo::class.java, "getDisplayName", fixedHooker(name))
+            }
+            if (country != null) {
+                hookAllByName(SubscriptionInfo::class.java, "getIsoCountryCode", fixedHooker(country.lowercase()))
+                // Device Info 等 APP 实际读取的是隐藏/旧接口 getCountryIso() 来决定国旗
+                hookAllByName(SubscriptionInfo::class.java, "getCountryIso", fixedHooker(country.lowercase()))
+            }
+            if (code != null) {
+                val mcc = code.take(3).toIntOrNull()
+                val mnc = code.drop(3).toIntOrNull()
+                if (mcc != null) {
+                    val intHooker = object : XposedInterface.Hooker {
+                        override fun intercept(chain: XposedInterface.Chain): Any = mcc
+                    }
+                    hookAllByName(SubscriptionInfo::class.java, "getMcc", intHooker)
+                    hookAllByName(SubscriptionInfo::class.java, "getMccString", fixedHooker(code.take(3)))
+                }
+                if (mnc != null) {
+                    val intHooker = object : XposedInterface.Hooker {
+                        override fun intercept(chain: XposedInterface.Chain): Any = mnc
+                    }
+                    hookAllByName(SubscriptionInfo::class.java, "getMnc", intHooker)
+                    hookAllByName(SubscriptionInfo::class.java, "getMncString", fixedHooker(code.drop(3)))
+                }
+            }
+        } catch (t: Throwable) {
+            warn("hook SubscriptionInfo failed", t)
+        }
+
+        try {
+            if (name != null) {
+                hookAllByName(ServiceState::class.java, "getOperatorAlphaLong", fixedHooker(name))
+                hookAllByName(ServiceState::class.java, "getOperatorAlphaShort", fixedHooker(name))
+            }
+            if (code != null) {
+                hookAllByName(ServiceState::class.java, "getOperatorNumeric", fixedHooker(code))
+                val alphaHooker = object : XposedInterface.Hooker {
+                    override fun intercept(chain: XposedInterface.Chain): Any? {
+                        val orig = chain.proceed()
+                        val arg = chain.args.firstOrNull() as? String
+                        return when {
+                            arg != null && name != null -> name
+                            else -> orig
+                        }
+                    }
+                }
+                hookAllByName(ServiceState::class.java, "getOperatorAlpha", alphaHooker)
+            }
+        } catch (t: Throwable) {
+            warn("hook ServiceState failed", t)
+        }
     }
 
     // ------------------------------------------------------------------ WifiInfo
@@ -293,6 +376,48 @@ class HookEngine(
         fields["wifi_ssid"]?.let { ssid ->
             hookAllByName(WifiInfo::class.java, "getSSID", fixedHooker("\"$ssid\""))
         }
+    }
+
+    // ------------------------------------------------------------------ NetworkInterface（Wi-Fi MAC 的真实泄漏面）
+
+    /**
+     * 新版 Android 上 WifiInfo.getMacAddress() 往往返回 02:00:00:00:00:00，
+     * 很多设备信息 APP 会改读 java.net.NetworkInterface.getHardwareAddress()（网卡真实 MAC）。
+     * 对 wlan/eth 类接口返回配置的 Wi-Fi MAC；其它接口放行。
+     */
+    private fun hookNetworkInterfaces() {
+        val macStr = fields["wifi_mac"] ?: return
+        val macBytes = parseMac(macStr) ?: return
+        try {
+            val m = NetworkInterface::class.java.getDeclaredMethod("getHardwareAddress")
+            hookOne(m, object : XposedInterface.Hooker {
+                override fun intercept(chain: XposedInterface.Chain): Any? {
+                    return try {
+                        val self = chain.thisObject as? NetworkInterface
+                        val name = self?.name?.lowercase().orEmpty()
+                        if (name.startsWith("wlan") || name.startsWith("eth") || name.startsWith("swlan") ||
+                            name.startsWith("ap") || name.startsWith("p2p")
+                        ) macBytes.copyOf() else chain.proceed()
+                    } catch (_: Throwable) {
+                        chain.proceed()
+                    }
+                }
+            })
+        } catch (t: Throwable) {
+            warn("hook NetworkInterface.getHardwareAddress failed", t)
+        }
+    }
+
+    private fun parseMac(s: String): ByteArray? {
+        val parts = s.trim().split(':', '-')
+        if (parts.size != 6) return null
+        val out = ByteArray(6)
+        for (i in 0 until 6) {
+            val v = parts[i].toIntOrNull(16) ?: return null
+            if (v !in 0..255) return null
+            out[i] = v.toByte()
+        }
+        return out
     }
 
     // ------------------------------------------------------------------ BluetoothAdapter
@@ -349,6 +474,36 @@ class HookEngine(
             if (hooked == 0) warn("hook LocationManager.getLastKnownLocation found no method", Throwable("no method"))
         } catch (t: Throwable) {
             warn("hook LocationManager.getLastKnownLocation failed", t)
+        }
+
+        // getCurrentLocation（Android 11+ 推荐接口，异步回调 Consumer<Location>）
+        try {
+            val currentHooker = object : XposedInterface.Hooker {
+                override fun intercept(chain: XposedInterface.Chain): Any? {
+                    val args = chain.args
+                    val provider = args.firstOrNull { it is String } as? String ?: LocationManager.GPS_PROVIDER
+                    val executor = args.firstOrNull { it is Executor } as? Executor
+                    val consumer = args.firstOrNull { it is Consumer<*> } as? Consumer<Location>
+                    val loc = buildLocation(provider, lat, lon)
+                    if (executor != null && consumer != null) {
+                        try {
+                            executor.execute { try { consumer.accept(loc) } catch (_: Throwable) {} }
+                        } catch (_: Throwable) {
+                        }
+                    }
+                    return null
+                }
+            }
+            var n = 0
+            for (m in LocationManager::class.java.declaredMethods) {
+                if (m.name == "getCurrentLocation" && !m.isSynthetic) {
+                    hookOne(m, currentHooker)
+                    n++
+                }
+            }
+            if (n == 0) warn("hook LocationManager.getCurrentLocation found no method", Throwable("no method"))
+        } catch (t: Throwable) {
+            warn("hook LocationManager.getCurrentLocation failed", t)
         }
     }
 
