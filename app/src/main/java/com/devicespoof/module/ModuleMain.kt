@@ -1,0 +1,180 @@
+package com.devicespoof.module
+
+import android.content.Context
+import android.content.ContextWrapper
+import android.net.Uri
+import android.util.Log
+import io.github.libxposed.api.XposedInterface
+import io.github.libxposed.api.XposedModule
+import io.github.libxposed.api.XposedModuleInterface
+import org.json.JSONObject
+import java.util.concurrent.atomic.AtomicBoolean
+
+/**
+ * LSPosed 现代 API（libxposed API 101）模块入口。
+ *
+ * 配置读取通道：
+ *  1. getRemotePreferences("devicespoof")：模块 App 进程通过 libxposed service 写入框架的
+ *     远程偏好仓库，LSPosed 直接同步给目标进程，不受 SELinux / 包可见性限制（主通道）。
+ *  2. 如果远程偏好还是空的，挂 ContextWrapper.attachBaseContext，用 ContentResolver 调模块
+ *     导出的 ConfigProvider 作为兜底。
+ *
+ * 所有日志打到 LSPosed 日志，标签 "DeviceSpoof"，方便排查。
+ */
+class ModuleMain : XposedModule() {
+
+    companion object {
+        private const val TAG = "DeviceSpoof"
+        private val fallbackInstalled = AtomicBoolean(false)
+    }
+
+    override fun onModuleLoaded(param: XposedModuleInterface.ModuleLoadedParam) {
+        log(
+            Log.INFO, TAG,
+            "module loaded: process=${param.processName}, api=${getApiVersion()}, " +
+                "framework=${getFrameworkName()} ${getFrameworkVersion()}"
+        )
+    }
+
+    override fun onPackageReady(param: XposedModuleInterface.PackageReadyParam) {
+        val pkg = param.packageName
+        try {
+            // 不处理系统进程和模块自身
+            if (pkg == "android" || pkg == SpoofSchema.MODULE_PKG) return
+
+            val override = readAppOverride(pkg)
+            val blob = override ?: readConfig(pkg)
+            if (blob.isNullOrBlank()) {
+                log(Log.WARN, TAG, "config not available for $pkg, trying provider fallback")
+                installProviderFallback(pkg, param.classLoader)
+                return
+            }
+            val source = if (override != null) "app override" else "default"
+            // 单独配置：白名单仍以「默认配置里的 targets」为准，避免旧覆盖配置残留旧白名单
+            if (override != null) {
+                val defBlob = readConfig(pkg)
+                if (defBlob != null && !inTargets(pkg, defBlob)) {
+                    log(Log.INFO, TAG, "skip $pkg (app override exists but not in targets)")
+                    return
+                }
+            }
+            val fields = parseFields(pkg, blob, enforceTargets = override == null)
+            if (fields == null) {
+                log(Log.INFO, TAG, "skip $pkg (no enabled fields or not in targets)")
+                return
+            }
+            HookEngine(this, fields, param.classLoader).install()
+            log(Log.INFO, TAG, "hooked $pkg ($source) with ${fields.size} fields: ${fields.keys}")
+        } catch (t: Throwable) {
+            log(Log.ERROR, TAG, "onPackageReady error for $pkg", t)
+        }
+    }
+
+    // ------------------------------------------------------------------ 配置读取
+
+    /** 主通道：LSPosed 远程偏好（由模块 App 通过 XposedService.getRemotePreferences 写入） */
+    private fun readConfig(pkg: String): String? {
+        try {
+            val sp = getRemotePreferences(SpoofSchema.PREFS)
+            val blob = sp.getString(SpoofSchema.BLOB_KEY, null)
+            if (!blob.isNullOrBlank()) return blob
+            log(Log.WARN, TAG, "remote prefs empty for $pkg, keys=${sp.all?.keys}")
+        } catch (t: Throwable) {
+            log(Log.WARN, TAG, "getRemotePreferences failed for $pkg: $t")
+        }
+        return null
+    }
+
+    /** 按应用单独配置：远程偏好 app_blobs 中存在该包名的 blob 则优先使用 */
+    private fun readAppOverride(pkg: String): String? {
+        try {
+            val sp = getRemotePreferences(SpoofSchema.PREFS)
+            val raw = sp.getString(SpoofSchema.APP_BLOBS_KEY, null)
+            if (raw.isNullOrBlank()) return null
+            val own = JSONObject(raw).optString(pkg, "")
+            if (own.isNotBlank()) return own
+        } catch (t: Throwable) {
+            log(Log.WARN, TAG, "read app override failed for $pkg: $t")
+        }
+        return null
+    }
+
+    /** 兜底通道：拿到 Context 后通过 ContentProvider 读取 */
+    private fun installProviderFallback(pkg: String, classLoader: ClassLoader) {
+        if (!fallbackInstalled.compareAndSet(false, true)) return
+        val done = AtomicBoolean(false)
+        try {
+            // attachBaseContext 声明在 ContextWrapper 上（Application 没有重写它）
+            val method = ContextWrapper::class.java.getDeclaredMethod(
+                "attachBaseContext", Context::class.java
+            )
+            method.isAccessible = true
+            hook(method).intercept(object : XposedInterface.Hooker {
+                override fun intercept(chain: XposedInterface.Chain): Any? {
+                    val result = chain.proceed()
+                    if (done.get()) return result
+                    try {
+                        val ctx = chain.getArg(0) as? Context ?: return result
+                        val blob = readFromProvider(ctx, pkg)
+                        val fields = blob?.let { parseFields(pkg, it) }
+                        if (fields != null) {
+                            done.set(true)
+                            HookEngine(this@ModuleMain, fields, classLoader).install()
+                            log(Log.INFO, TAG, "fallback hooked $pkg with ${fields.size} fields")
+                        }
+                    } catch (t: Throwable) {
+                        log(Log.ERROR, TAG, "fallback error for $pkg", t)
+                    }
+                    return result
+                }
+            })
+        } catch (t: Throwable) {
+            log(Log.ERROR, TAG, "install attachBaseContext fallback failed", t)
+        }
+    }
+
+    private fun readFromProvider(ctx: Context, pkg: String): String? {
+        try {
+            val uri = Uri.parse("content://${SpoofSchema.AUTHORITY}")
+            val bundle = ctx.contentResolver.call(uri, "config", pkg, null) ?: return null
+            val blob = bundle.getString("json")
+            if (!blob.isNullOrBlank()) return blob
+        } catch (t: Throwable) {
+            log(Log.WARN, TAG, "provider read failed: $t")
+        }
+        return null
+    }
+
+    /** pkg 是否在 blob 的生效白名单内（targets 为空表示作用域内全部应用） */
+    private fun inTargets(pkg: String, blob: String): Boolean {
+        return try {
+            val targets = JSONObject(blob).optJSONArray("targets") ?: return true
+            if (targets.length() == 0) return true
+            for (i in 0 until targets.length()) {
+                if (targets.optString(i) == pkg) return true
+            }
+            false
+        } catch (_: Throwable) {
+            true
+        }
+    }
+
+    /** 解析 JSON：返回 null 表示不是生效目标或没有启用的字段 */
+    private fun parseFields(pkg: String, blob: String, enforceTargets: Boolean = true): Map<String, String>? {
+        val root = JSONObject(blob)
+        val fieldsObj = root.optJSONObject("fields") ?: return null
+        if (fieldsObj.length() == 0) return null
+
+        // 生效应用过滤：未选择任何应用时，作用于 LSPosed 作用域内的全部应用
+        if (enforceTargets && !inTargets(pkg, blob)) return null
+
+        val fields = HashMap<String, String>()
+        val it = fieldsObj.keys()
+        while (it.hasNext()) {
+            val k = it.next()
+            val v = fieldsObj.optString(k, "")
+            if (v.isNotEmpty()) fields[k] = v
+        }
+        return if (fields.isEmpty()) null else fields
+    }
+}
