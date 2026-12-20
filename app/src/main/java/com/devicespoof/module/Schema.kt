@@ -21,11 +21,18 @@ object SpoofSchema {
     const val BLOB_KEY = "json_blob"
     const val TARGETS_KEY = "targets"
 
+    /**
+     * 按应用单独配置（v1.4.0 起）：
+     * 本地 SharedPreferences 与 LSPosed 远程偏好里都用键 app_blobs 保存一个 JSON 对象 { 包名 -> 该应用的配置 blob }。
+     * 目标进程优先取自己包名对应的 blob（单独配置），没有则用默认 blob（json_blob，受 targets 白名单约束）。
+     */
+    const val APP_BLOBS_KEY = "app_blobs"
+
     const val G_BUILD = "设备型号信息（Build）"
     const val G_ID = "设备标识"
     const val G_NET = "网络信息"
     const val G_SIM = "SIM 卡 / 运营商"
-    const val G_SYS = "系统环境"
+    const val G_SYS = "系统环境 / GPS 定位"
 
     val groups = listOf(G_BUILD, G_ID, G_NET, G_SIM, G_SYS)
 
@@ -64,7 +71,9 @@ object SpoofSchema {
         FieldDef("sim_serial", "ICCID（SIM 序列号）", G_SIM, "20 位数字"),
         FieldDef("phone_number", "本机号码", G_SIM, "138xxxxxxxx"),
 
-        // ---- 系统 ----
+        // ---- 系统 / GPS ----
+        FieldDef("gps_lat", "GPS 纬度 Latitude", G_SYS, "39.9042（-90 ~ 90）"),
+        FieldDef("gps_lon", "GPS 经度 Longitude", G_SYS, "116.4074（-180 ~ 180）"),
         FieldDef("timezone", "时区", G_SYS, "Asia/Shanghai"),
         FieldDef("locale", "语言地区", G_SYS, "zh-CN")
     )

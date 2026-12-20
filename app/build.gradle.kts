@@ -5,14 +5,14 @@ plugins {
 
 android {
     namespace = "com.devicespoof.module"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.devicespoof.module"
         minSdk = 29
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 7
+        versionName = "1.4.0"
     }
 
     buildTypes {
@@ -32,6 +32,11 @@ android {
 }
 
 dependencies {
-    // 经典 Xposed API，运行时由 LSPosed / Xposed 框架提供
-    compileOnly("de.robv.android.xposed:api:82")
+    // LSPosed 现代 API（libxposed API 101），运行时由 LSPosed 框架提供
+    compileOnly("io.github.libxposed:api:101.0.1")
+    // 远程偏好服务：提供 io.github.libxposed.service.XposedProvider（authority = <包名>.XposedService）
+    implementation("io.github.libxposed:service:101.0.0") {
+        // 该库自带的 kotlin-stdlib 2.2 与工程的 Kotlin 2.0 编译器不兼容，统一用工程自带版本
+        exclude(group = "org.jetbrains.kotlin")
+    }
 }

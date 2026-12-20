@@ -5,11 +5,12 @@ import android.content.ContentValues
 import android.database.Cursor
 import android.net.Uri
 import android.os.Bundle
+import org.json.JSONObject
 
 /**
- * 配置读取通道。
- * 被 Hook 的应用通过 contentResolver.call("content://com.devicespoof.module.config", "config", ...)
- * 拿到模块保存的 JSON 配置（作为 XSharedPreferences 的兜底方案）。
+ * 配置读取通道（远程偏好不可用时的兜底）。
+ * 被 Hook 的应用通过 contentResolver.call("content://com.devicespoof.module.config", "config", 包名, ...)
+ * 拿到配置 JSON：优先返回该包名的单独配置，没有则返回默认配置。
  */
 class ConfigProvider : ContentProvider() {
 
@@ -20,7 +21,17 @@ class ConfigProvider : ContentProvider() {
         if (method == "config") {
             val ctx = context ?: return out
             val prefs = SpoofSchema.prefs(ctx)
-            out.putString("json", prefs.getString(SpoofSchema.BLOB_KEY, "{}"))
+            val defaultBlob = prefs.getString(SpoofSchema.BLOB_KEY, "{}") ?: "{}"
+            var result: String? = null
+            if (!arg.isNullOrBlank()) {
+                try {
+                    val map = JSONObject(prefs.getString(SpoofSchema.APP_BLOBS_KEY, "{}") ?: "{}")
+                    val own = map.optString(arg, "")
+                    if (own.isNotBlank()) result = own
+                } catch (_: Throwable) {
+                }
+            }
+            out.putString("json", result ?: defaultBlob)
         }
         return out
     }

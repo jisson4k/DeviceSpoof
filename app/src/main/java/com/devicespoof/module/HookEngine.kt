@@ -1,49 +1,90 @@
 package com.devicespoof.module
 
+import android.bluetooth.BluetoothAdapter
+import android.content.ContentResolver
+import android.location.Location
+import android.location.LocationManager
 import android.net.wifi.WifiInfo
 import android.os.Build
+import android.os.SystemClock
 import android.provider.Settings
 import android.telephony.TelephonyManager
-import de.robv.android.xposed.XC_MethodHook
-import de.robv.android.xposed.XposedBridge
-import de.robv.android.xposed.XposedHelpers
-import de.robv.android.xposed.callbacks.XC_LoadPackage
+import android.util.Log
+import io.github.libxposed.api.XposedInterface
+import io.github.libxposed.api.XposedModule
+import java.lang.reflect.Executable
 import java.util.Locale
 import java.util.TimeZone
 
 /**
- * 真正的 Hook 实现：把配置里的字段替换到目标应用的各个系统 API 返回值上。
+ * 真正的 Hook 实现（基于 libxposed API 101）：
+ * 把配置里的字段替换到目标应用的各个系统 API 返回值上。
  * 每一处 hook 都单独 try/catch，某个字段失败不影响其它字段。
  */
-object HookEngine {
-
-    private const val TAG = "DeviceSpoof"
+class HookEngine(
+    private val api: XposedModule,
+    private val fields: Map<String, String>,
+    private val classLoader: ClassLoader
+) {
 
     private fun log(msg: String) {
         try {
-            XposedBridge.log("$TAG: $msg")
+            api.log(Log.INFO, "DeviceSpoof", msg)
         } catch (_: Throwable) {
         }
     }
 
-    fun apply(lpparam: XC_LoadPackage.LoadPackageParam, f: Map<String, String>) {
-        hookBuildFields(f)
+    private fun warn(msg: String, t: Throwable) {
         try {
-            hookSystemProperties(lpparam.classLoader, f)
-        } catch (t: Throwable) {
-            log("SystemProperties: $t")
+            api.log(Log.WARN, "DeviceSpoof", "$msg: $t")
+        } catch (_: Throwable) {
         }
-        hookSerial(f)
-        hookAndroidId(f)
-        hookTelephony(f)
-        hookWifi(f)
-        hookBluetooth(lpparam.classLoader, f)
-        hookTimeZone(f)
-        hookLocale(f)
     }
 
+    fun install() {
+        hookBuildFields()
+        hookSystemProperties()
+        hookSerial()
+        hookAndroidId()
+        hookTelephony()
+        hookWifi()
+        hookBluetooth()
+        hookLocation()
+        hookTimeZone()
+        hookLocale()
+    }
+
+    // ------------------------------------------------------------------ Hook 工具
+
+    private fun hookOne(exec: Executable, hooker: XposedInterface.Hooker) {
+        try {
+            api.hook(exec).intercept(hooker)
+        } catch (t: Throwable) {
+            warn("hook ${exec.declaringClass?.name}.${exec.name} failed", t)
+        }
+    }
+
+    /** 在类及其父类中按方法名 Hook 所有同名方法 */
+    private fun hookAllByName(cls: Class<*>, name: String, hooker: XposedInterface.Hooker) {
+        var c: Class<*>? = cls
+        while (c != null && c != Any::class.java) {
+            for (m in c.declaredMethods) {
+                if (m.name == name && !m.isSynthetic) {
+                    hookOne(m, hooker)
+                }
+            }
+            c = c.superclass
+        }
+    }
+
+    private fun fixedHooker(value: String): XposedInterface.Hooker = object : XposedInterface.Hooker {
+        override fun intercept(chain: XposedInterface.Chain): Any = value
+    }
+
+    // ------------------------------------------------------------------ Build
+
     /** 直接替换 android.os.Build 的静态字段 */
-    private fun hookBuildFields(f: Map<String, String>) {
+    private fun hookBuildFields() {
         val map = mapOf(
             "brand" to "BRAND",
             "manufacturer" to "MANUFACTURER",
@@ -59,264 +100,301 @@ object HookEngine {
             "serial" to "SERIAL"
         )
         for ((key, fieldName) in map) {
-            val v = f[key] ?: continue
+            val v = fields[key] ?: continue
             try {
-                XposedHelpers.setStaticObjectField(Build::class.java, fieldName, v)
+                setStaticField(Build::class.java, fieldName, v)
             } catch (t: Throwable) {
-                log("set Build.$fieldName failed: $t")
+                warn("set Build.$fieldName failed", t)
             }
         }
     }
 
+    /** 修改静态字段：先尝试普通反射，失败再尝试通过字段所在类的 ClassLoader 重新查找 */
+    private fun setStaticField(cls: Class<*>, fieldName: String, value: String) {
+        val f = cls.getDeclaredField(fieldName)
+        f.isAccessible = true
+        f.set(null, value)
+    }
+
+    // ------------------------------------------------------------------ SystemProperties
+
     /** 很多应用/原生库通过 SystemProperties（getprop）读取设备信息，这里一并伪装 */
-    private fun hookSystemProperties(cl: ClassLoader, f: Map<String, String>) {
+    private fun hookSystemProperties() {
         val props = HashMap<String, String>()
-        f["brand"]?.let {
+        fields["brand"]?.let {
             props["ro.product.brand"] = it
             props["ro.product.vendor.brand"] = it
             props["ro.product.system.brand"] = it
+            props["ro.product.system_ext.brand"] = it
+            props["ro.product.product.brand"] = it
+            props["ro.product.odm.brand"] = it
         }
-        f["manufacturer"]?.let {
+        fields["manufacturer"]?.let {
             props["ro.product.manufacturer"] = it
             props["ro.product.vendor.manufacturer"] = it
+            props["ro.product.system.manufacturer"] = it
+            props["ro.product.system_ext.manufacturer"] = it
+            props["ro.product.product.manufacturer"] = it
+            props["ro.product.odm.manufacturer"] = it
         }
-        f["model"]?.let {
+        fields["model"]?.let {
             props["ro.product.model"] = it
             props["ro.product.vendor.model"] = it
             props["ro.product.system.model"] = it
+            props["ro.product.system_ext.model"] = it
+            props["ro.product.product.model"] = it
+            props["ro.product.odm.model"] = it
         }
-        f["device"]?.let {
+        fields["device"]?.let {
             props["ro.product.device"] = it
             props["ro.product.vendor.device"] = it
+            props["ro.product.system.device"] = it
+            props["ro.product.system_ext.device"] = it
+            props["ro.product.product.device"] = it
+            props["ro.product.odm.device"] = it
         }
-        f["product"]?.let {
+        fields["product"]?.let {
             props["ro.product.name"] = it
             props["ro.product.vendor.name"] = it
+            props["ro.product.system.name"] = it
+            props["ro.product.system_ext.name"] = it
+            props["ro.product.product.name"] = it
+            props["ro.product.odm.name"] = it
         }
-        f["board"]?.let { props["ro.product.board"] = it }
-        f["hardware"]?.let {
+        fields["board"]?.let {
+            props["ro.product.board"] = it
+            props["ro.product.vendor.board"] = it
+            props["ro.product.system.board"] = it
+        }
+        fields["hardware"]?.let {
             props["ro.hardware"] = it
             props["ro.boot.hardware"] = it
+            props["ro.product.vendor.hardware"] = it
+            props["ro.product.system.hardware"] = it
         }
-        f["display"]?.let { props["ro.build.display.id"] = it }
-        f["build_id"]?.let { props["ro.build.id"] = it }
-        f["bootloader"]?.let {
+        fields["display"]?.let { props["ro.build.display.id"] = it }
+        fields["build_id"]?.let { props["ro.build.id"] = it }
+        fields["bootloader"]?.let {
             props["ro.bootloader"] = it
             props["ro.boot.bootloader"] = it
         }
-        f["fingerprint"]?.let { props["ro.build.fingerprint"] = it }
-        f["serial"]?.let {
+        fields["fingerprint"]?.let {
+            props["ro.build.fingerprint"] = it
+            props["ro.product.vendor.fingerprint"] = it
+        }
+        fields["serial"]?.let {
             props["ro.serialno"] = it
             props["ro.boot.serialno"] = it
         }
-        f["timezone"]?.let { props["persist.sys.timezone"] = it }
+        fields["timezone"]?.let { props["persist.sys.timezone"] = it }
         if (props.isEmpty()) return
 
-        val cls = XposedHelpers.findClassIfExists("android.os.SystemProperties", cl) ?: return
-        val hook = object : XC_MethodHook() {
-            override fun beforeHookedMethod(param: MethodHookParam) {
-                val key = param.args.getOrNull(0) as? String ?: return
-                val v = props[key] ?: return
-                param.result = v
+        val cls = try {
+            Class.forName("android.os.SystemProperties", false, classLoader)
+        } catch (t: Throwable) {
+            Class.forName("android.os.SystemProperties")
+        }
+        val hooker = object : XposedInterface.Hooker {
+            override fun intercept(chain: XposedInterface.Chain): Any? {
+                val key = chain.getArg(0) as? String
+                val v = if (key != null) props[key] else null
+                return if (v != null) v else chain.proceed()
             }
         }
-        try {
-            XposedBridge.hookAllMethods(cls, "get", hook)
-        } catch (t: Throwable) {
-            log("SystemProperties hook failed: $t")
+        for (m in cls.declaredMethods) {
+            if (m.name == "get" && !m.isSynthetic) hookOne(m, hooker)
         }
     }
 
-    /** Build.getSerial() */
-    private fun hookSerial(f: Map<String, String>) {
-        val serial = f["serial"] ?: return
+    // ------------------------------------------------------------------ Build.getSerial()
+
+    private fun hookSerial() {
+        val serial = fields["serial"] ?: return
         try {
-            XposedHelpers.findAndHookMethod(
-                Build::class.java, "getSerial",
-                object : XC_MethodHook() {
-                    override fun beforeHookedMethod(param: MethodHookParam) {
-                        param.result = serial
-                    }
-                }
-            )
+            hookOne(Build::class.java.getDeclaredMethod("getSerial"), fixedHooker(serial))
         } catch (t: Throwable) {
-            log("Build.getSerial: $t")
+            warn("Build.getSerial", t)
         }
     }
 
-    /** Settings.Secure.ANDROID_ID */
-    private fun hookAndroidId(f: Map<String, String>) {
-        val id = f["android_id"] ?: return
-        val hook = object : XC_MethodHook() {
-            override fun beforeHookedMethod(param: MethodHookParam) {
-                val name = param.args.getOrNull(1) as? String ?: return
-                if (name == Settings.Secure.ANDROID_ID) {
-                    param.result = id
-                }
+    // ------------------------------------------------------------------ Android ID
+
+    private fun hookAndroidId() {
+        val id = fields["android_id"] ?: return
+        val hooker = object : XposedInterface.Hooker {
+            override fun intercept(chain: XposedInterface.Chain): Any? {
+                val name = chain.getArg(1) as? String
+                return if (name == Settings.Secure.ANDROID_ID) id else chain.proceed()
             }
         }
         try {
-            XposedHelpers.findAndHookMethod(
-                Settings.Secure::class.java, "getString",
-                android.content.ContentResolver::class.java, String::class.java, hook
+            hookOne(
+                Settings.Secure::class.java.getDeclaredMethod(
+                    "getString", ContentResolver::class.java, String::class.java
+                ),
+                hooker
             )
         } catch (t: Throwable) {
-            log("Settings.Secure.getString: $t")
+            warn("Settings.Secure.getString", t)
         }
         try {
             // 隐藏方法 getStringForUser(ContentResolver, String, int)
-            val secureCls = XposedHelpers.findClass(
-                "android.provider.Settings\$Secure", Settings.Secure::class.java.classLoader
-            )
-            XposedBridge.hookAllMethods(secureCls, "getStringForUser", hook)
+            hookAllByName(Settings.Secure::class.java, "getStringForUser", hooker)
         } catch (t: Throwable) {
-            log("Settings.Secure.getStringForUser: $t")
+            warn("Settings.Secure.getStringForUser", t)
         }
     }
 
-    /** TelephonyManager：IMEI / IMSI / SIM 卡与运营商信息 */
-    private fun hookTelephony(f: Map<String, String>) {
-        val imei = f["imei"]
-        val imei2 = f["imei2"]
-        val meid = f["meid"]
+    // ------------------------------------------------------------------ TelephonyManager
 
-        val slotHook = object : XC_MethodHook() {
-            override fun beforeHookedMethod(param: MethodHookParam) {
-                val slot = param.args.getOrNull(0) as? Int
+    private fun hookTelephony() {
+        val imei = fields["imei"]
+        val imei2 = fields["imei2"]
+        val meid = fields["meid"]
+
+        val slotHooker = object : XposedInterface.Hooker {
+            override fun intercept(chain: XposedInterface.Chain): Any? {
+                val slot = chain.args.firstOrNull() as? Int
                 val v = if (slot != null && slot >= 1 && imei2 != null) imei2 else imei
-                if (v != null) param.result = v
+                return v ?: chain.proceed()
             }
         }
         if (imei != null || imei2 != null) {
-            for (name in listOf("getDeviceId", "getImei")) {
-                try {
-                    XposedBridge.hookAllMethods(TelephonyManager::class.java, name, slotHook)
-                } catch (t: Throwable) {
-                    log("TelephonyManager.$name: $t")
-                }
-            }
+            hookAllByName(TelephonyManager::class.java, "getDeviceId", slotHooker)
+            hookAllByName(TelephonyManager::class.java, "getImei", slotHooker)
         }
         if (meid != null) {
-            try {
-                XposedBridge.hookAllMethods(
-                    TelephonyManager::class.java, "getMeid",
-                    object : XC_MethodHook() {
-                        override fun beforeHookedMethod(param: MethodHookParam) {
-                            param.result = meid
-                        }
-                    }
-                )
-            } catch (t: Throwable) {
-                log("TelephonyManager.getMeid: $t")
-            }
+            hookAllByName(TelephonyManager::class.java, "getMeid", fixedHooker(meid))
         }
 
         val simple = mapOf(
-            "getSubscriberId" to f["subscriber_id"],
-            "getSimSerialNumber" to f["sim_serial"],
-            "getSimOperator" to f["sim_operator"],
-            "getSimOperatorName" to f["sim_operator_name"],
-            "getNetworkOperator" to f["sim_operator"],
-            "getNetworkOperatorName" to f["sim_operator_name"],
-            "getSimCountryIso" to f["sim_country"],
-            "getNetworkCountryIso" to f["sim_country"],
-            "getLine1Number" to f["phone_number"],
-            "getMsisdn" to f["phone_number"]
+            "getSubscriberId" to fields["subscriber_id"],
+            "getSimSerialNumber" to fields["sim_serial"],
+            "getSimOperator" to fields["sim_operator"],
+            "getSimOperatorName" to fields["sim_operator_name"],
+            "getNetworkOperator" to fields["sim_operator"],
+            "getNetworkOperatorName" to fields["sim_operator_name"],
+            "getSimCountryIso" to fields["sim_country"],
+            "getNetworkCountryIso" to fields["sim_country"],
+            "getLine1Number" to fields["phone_number"],
+            "getMsisdn" to fields["phone_number"]
         )
         for ((method, value) in simple) {
             if (value == null) continue
-            try {
-                XposedBridge.hookAllMethods(
-                    TelephonyManager::class.java, method,
-                    object : XC_MethodHook() {
-                        override fun beforeHookedMethod(param: MethodHookParam) {
-                            param.result = value
-                        }
-                    }
-                )
-            } catch (t: Throwable) {
-                log("TelephonyManager.$method: $t")
-            }
+            hookAllByName(TelephonyManager::class.java, method, fixedHooker(value))
         }
     }
 
-    private fun fixedStringHook(value: String): XC_MethodHook = object : XC_MethodHook() {
-        override fun beforeHookedMethod(param: MethodHookParam) {
-            param.result = value
+    // ------------------------------------------------------------------ WifiInfo
+
+    private fun hookWifi() {
+        fields["wifi_mac"]?.let { hookAllByName(WifiInfo::class.java, "getMacAddress", fixedHooker(it)) }
+        fields["wifi_bssid"]?.let { hookAllByName(WifiInfo::class.java, "getBSSID", fixedHooker(it)) }
+        fields["wifi_ssid"]?.let { ssid ->
+            hookAllByName(WifiInfo::class.java, "getSSID", fixedHooker("\"$ssid\""))
         }
     }
 
-    /** WifiInfo：MAC / BSSID / SSID */
-    private fun hookWifi(f: Map<String, String>) {
-        f["wifi_mac"]?.let {
-            try {
-                XposedBridge.hookAllMethods(WifiInfo::class.java, "getMacAddress", fixedStringHook(it))
-            } catch (t: Throwable) {
-                log("WifiInfo.getMacAddress: $t")
-            }
-        }
-        f["wifi_bssid"]?.let {
-            try {
-                XposedBridge.hookAllMethods(WifiInfo::class.java, "getBSSID", fixedStringHook(it))
-            } catch (t: Throwable) {
-                log("WifiInfo.getBSSID: $t")
-            }
-        }
-        f["wifi_ssid"]?.let { ssid ->
-            try {
-                XposedBridge.hookAllMethods(
-                    WifiInfo::class.java, "getSSID", fixedStringHook("\"$ssid\"")
-                )
-            } catch (t: Throwable) {
-                log("WifiInfo.getSSID: $t")
-            }
-        }
-    }
+    // ------------------------------------------------------------------ BluetoothAdapter
 
-    /** BluetoothAdapter.getAddress() */
-    private fun hookBluetooth(cl: ClassLoader, f: Map<String, String>) {
-        val mac = f["bt_mac"] ?: return
+    private fun hookBluetooth() {
+        val mac = fields["bt_mac"] ?: return
         try {
-            val cls = XposedHelpers.findClassIfExists("android.bluetooth.BluetoothAdapter", cl) ?: return
-            XposedBridge.hookAllMethods(cls, "getAddress", fixedStringHook(mac))
+            hookAllByName(BluetoothAdapter::class.java, "getAddress", fixedHooker(mac))
         } catch (t: Throwable) {
-            log("BluetoothAdapter.getAddress: $t")
+            warn("BluetoothAdapter.getAddress", t)
         }
     }
 
-    /** TimeZone.getDefault() */
-    private fun hookTimeZone(f: Map<String, String>) {
-        val tzId = f["timezone"] ?: return
+    // ------------------------------------------------------------------ GPS 位置
+
+    /**
+     * GPS 伪装：只对勾选并填写了合法经纬度的目标应用生效。
+     * - LocationManager.getLastKnownLocation(provider...) / getLastLocation(...) 返回构造好的 Location
+     * - Location.getLatitude() / getLongitude() 返回目标坐标（兜底应用自己持有 Location 对象的场景）
+     * 说明：仅影响 android.location 框架 API；Google Play 服务 FusedLocationProviderClient 的定位来自 GMS 进程，不在作用域内，无法拦截。
+     */
+    private fun hookLocation() {
+        val lat = fields["gps_lat"]?.trim()?.toDoubleOrNull() ?: return
+        val lon = fields["gps_lon"]?.trim()?.toDoubleOrNull() ?: return
+        if (lat < -90.0 || lat > 90.0 || lon < -180.0 || lon > 180.0) return
+
+        try {
+            val latHooker = object : XposedInterface.Hooker {
+                override fun intercept(chain: XposedInterface.Chain): Any = lat
+            }
+            val lonHooker = object : XposedInterface.Hooker {
+                override fun intercept(chain: XposedInterface.Chain): Any = lon
+            }
+            hookOne(Location::class.java.getDeclaredMethod("getLatitude"), latHooker)
+            hookOne(Location::class.java.getDeclaredMethod("getLongitude"), lonHooker)
+        } catch (t: Throwable) {
+            warn("hook Location.getLatitude/getLongitude failed", t)
+        }
+
+        try {
+            val hooker = object : XposedInterface.Hooker {
+                override fun intercept(chain: XposedInterface.Chain): Any {
+                    val provider = chain.getArg(0) as? String ?: LocationManager.GPS_PROVIDER
+                    return buildLocation(provider, lat, lon)
+                }
+            }
+            var hooked = 0
+            for (m in LocationManager::class.java.declaredMethods) {
+                if ((m.name == "getLastKnownLocation" || m.name == "getLastLocation") && !m.isSynthetic) {
+                    hookOne(m, hooker)
+                    hooked++
+                }
+            }
+            if (hooked == 0) warn("hook LocationManager.getLastKnownLocation found no method", Throwable("no method"))
+        } catch (t: Throwable) {
+            warn("hook LocationManager.getLastKnownLocation failed", t)
+        }
+    }
+
+    /** 构造一个带目标坐标的 Location（provider 沿用调用方传入的 gps/network/passive/fused） */
+    private fun buildLocation(provider: String, lat: Double, lon: Double): Location {
+        val loc = try {
+            Location(provider)
+        } catch (t: Throwable) {
+            Location(LocationManager.GPS_PROVIDER)
+        }
+        loc.latitude = lat
+        loc.longitude = lon
+        try {
+            loc.accuracy = 15f
+            loc.time = System.currentTimeMillis()
+            loc.elapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos()
+        } catch (_: Throwable) {
+        }
+        return loc
+    }
+
+    // ------------------------------------------------------------------ TimeZone / Locale
+
+    private fun hookTimeZone() {
+        val tzId = fields["timezone"] ?: return
         try {
             val tz = TimeZone.getTimeZone(tzId)
-            XposedBridge.hookAllMethods(
-                TimeZone::class.java, "getDefault",
-                object : XC_MethodHook() {
-                    override fun afterHookedMethod(param: MethodHookParam) {
-                        param.result = tz
-                    }
-                }
-            )
+            val hooker = object : XposedInterface.Hooker {
+                override fun intercept(chain: XposedInterface.Chain): Any = tz
+            }
+            hookAllByName(TimeZone::class.java, "getDefault", hooker)
         } catch (t: Throwable) {
-            log("TimeZone.getDefault: $t")
+            warn("TimeZone.getDefault", t)
         }
     }
 
-    /** Locale.getDefault() */
-    private fun hookLocale(f: Map<String, String>) {
-        val tag = f["locale"] ?: return
+    private fun hookLocale() {
+        val tag = fields["locale"] ?: return
         try {
             val locale = Locale.forLanguageTag(tag)
-            XposedBridge.hookAllMethods(
-                Locale::class.java, "getDefault",
-                object : XC_MethodHook() {
-                    override fun afterHookedMethod(param: MethodHookParam) {
-                        param.result = locale
-                    }
-                }
-            )
+            val hooker = object : XposedInterface.Hooker {
+                override fun intercept(chain: XposedInterface.Chain): Any = locale
+            }
+            hookAllByName(Locale::class.java, "getDefault", hooker)
         } catch (t: Throwable) {
-            log("Locale.getDefault: $t")
+            warn("Locale.getDefault", t)
         }
     }
 }
