@@ -53,6 +53,11 @@ object Profiles {
         SpoofSchema.prefs(ctx).edit().putString(KEY, r.toString()).commit()
     }
 
+    fun remove(ctx: Context, pkg: String) {
+        val r = root(ctx); r.remove(pkg)
+        SpoofSchema.prefs(ctx).edit().putString(KEY, r.toString()).commit()
+    }
+
     fun apps(ctx: Context): Set<String> {
         val r = root(ctx); val out = HashSet<String>()
         val it = r.keys(); while (it.hasNext()) out.add(it.next())
@@ -89,7 +94,11 @@ object Profiles {
     }
 
     /** Pure (unit-tested): a profile's identity rerolled from a base: same model and country, new IDs. */
-    fun rerolled(base: Map<String, String>): LinkedHashMap<String, String> {
+    fun rerolled(base: Map<String, String>): LinkedHashMap<String, String> =
+        linkedMapOf("android_id" to Rand.androidId()).also { m -> base["gps_lat"]?.let { m["gps_lat"] = it }; base["gps_lon"]?.let { m["gps_lon"] = it } }
+
+    /** Old full reroll (every device ID), kept for reference by tests. */
+    fun rerolledFull(base: Map<String, String>): LinkedHashMap<String, String> {
         val m = LinkedHashMap(base.filterKeys { !it.startsWith("_") })
         fun re(k: String, v: () -> String) { if (m.containsKey(k)) m[k] = v() }
         re("android_id") { Rand.androidId() }
@@ -177,11 +186,27 @@ echo MIRAGE_OK
     /** Set on every launch Mirage itself makes, so the launch router lets it through. */
     const val EXTRA_VIA = "mirage_via"
 
+    /** Layered identity: a profile owns only these; everything else comes from the system-wide phone profile. */
+    val APP_LEVEL = setOf("android_id", "gps_lat", "gps_lon")
+
+    /** Pure (unit-tested): the system-wide fields with the profile's app-level values on top. */
+    fun layered(system: Map<String, String>, profile: Map<String, String>, id: String): LinkedHashMap<String, String> {
+        val f = LinkedHashMap(system)
+        for ((k, v) in profile) if (k in APP_LEVEL && v.isNotEmpty()) f[k] = v
+        f["_profile"] = id
+        return f
+    }
+
+    private fun systemFields(ctx: Context): Map<String, String> {
+        val sp = SpoofSchema.prefs(ctx); val m = LinkedHashMap<String, String>()
+        for (d in SpoofSchema.fields) if (sp.getBoolean(SpoofSchema.onKey(d.key), false)) (sp.getString(SpoofSchema.valKey(d.key), "") ?: "").trim().let { if (it.isNotEmpty()) m[d.key] = it }
+        return m
+    }
+
     /** Writes [id]'s identity as the app's own blob (with "_profile") in local prefs. */
     fun activate(ctx: Context, pkg: String, id: String) {
         val sp = SpoofSchema.prefs(ctx)
-        val f = LinkedHashMap(fieldsOf(ctx, pkg, id) ?: return)
-        f["_profile"] = id
+        val f = layered(systemFields(ctx), fieldsOf(ctx, pkg, id) ?: emptyMap(), id)
         val targets = sp.getStringSet(SpoofSchema.TARGETS_KEY, emptySet()) ?: emptySet()
         val map = try { JSONObject(sp.getString(SpoofSchema.APP_BLOBS_KEY, "{}") ?: "{}") } catch (_: Throwable) { JSONObject() }
         map.put(pkg, SpoofSchema.makeBlob(f, targets))

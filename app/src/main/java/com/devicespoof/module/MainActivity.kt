@@ -42,6 +42,7 @@ class MainActivity : Activity() {
     private lateinit var resetOverrideBtn: Button
     private lateinit var editRow: LinearLayout
     private lateinit var appsList: LinearLayout
+    private lateinit var phoneBtn: Button
     private lateinit var systemSwitch: android.widget.CompoundButton
 
     /** 当前正在编辑的配置对象：null = 默认配置（所有未单独配置的生效应用共用）；非 null = 该包名应用的单独配置 */
@@ -397,7 +398,10 @@ class MainActivity : Activity() {
         sysCard.addView(asRow)
         sysCard.addView(smallButton(T("保持真实的应用", "Apps left real")) { showExcludeDialog() }, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
-        page(TAB_APPS).addView(sysCard)
+        phoneBtn = smallButton(phoneLabel()) { showPhoneProfiles() }
+        sysCard.addView(phoneBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
+        // system-wide lives on the Device tab, above everything else
+        page(TAB_DEVICE).addView(sysCard, 0)
 
         val scopeCard = makeCard(null)
         val scRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
@@ -523,12 +527,10 @@ class MainActivity : Activity() {
 
     /** Makes [id] the app's own profile in the hook config (fields + its id). */
     private fun activateBlob(pkg: String, id: String) {
-        val f = LinkedHashMap(Profiles.fieldsOf(this, pkg, id) ?: Profiles.rerolled(savedDefaultFields()))
-        f["_profile"] = id
-        val map = appBlobs()
-        map[pkg] = SpoofSchema.makeBlob(f, targets)
-        prefs.edit().putString(SpoofSchema.APP_BLOBS_KEY, mapToJson(map)).commit()
+        if (Profiles.fieldsOf(this, pkg, id) == null) Profiles.putFields(this, pkg, id, Profiles.rerolled(savedDefaultFields()))
+        Profiles.activate(this, pkg, id)
     }
+
 
     /** First use: the app's current data and identity become profile "Main" (p0). */
     private fun profilesInit(pkg: String): Profiles.AppProfiles {
@@ -572,6 +574,117 @@ class MainActivity : Activity() {
         PickerSheet(this).show(T("应用配置 · 沙盒", "App profiles · sandbox"), T("搜索应用", "Search apps"), items, listOf(all, hasChip), all, all)
     }
 
+    // ------------------------------------------------------------------ system-wide phone profiles
+
+    private fun phoneRoot(): JSONObject = try { JSONObject(prefs.getString("phone_profiles", "{}") ?: "{}") } catch (_: Throwable) { JSONObject() }
+    private fun phoneLabel(): String = T("手机配置：", "Phone profile: ") + phoneRoot().optString("active", T("默认", "Default")) + " ▾"
+
+    /** Saves the default identity as it is now under the active phone profile's name. */
+    private fun storePhone(r: JSONObject, name: String) {
+        val list = r.optJSONObject("list") ?: JSONObject()
+        list.put(name, JSONObject(savedDefaultFields() as Map<*, *>))
+        r.put("list", list).put("active", name)
+        prefs.edit().putString("phone_profiles", r.toString()).commit()
+    }
+
+    private fun usePhone(name: String) {
+        saveAll(null)
+        val r = phoneRoot()
+        storePhone(r, r.optString("active", T("默认", "Default")))
+        val f = r.optJSONObject("list")?.optJSONObject(name) ?: return
+        val e = prefs.edit()
+        for (def in SpoofSchema.fields) {
+            val v = f.optString(def.key, "")
+            e.putBoolean(SpoofSchema.onKey(def.key), v.isNotEmpty()).putString(SpoofSchema.valKey(def.key), v)
+        }
+        e.commit()
+        r.put("active", name); prefs.edit().putString("phone_profiles", r.toString()).commit()
+        editingApp = null; loadSaved(); refreshHeader(); refreshConfigBtn()
+        saveAll(T("已切换到 $name", "Switched to $name"))
+        phoneBtn.text = phoneLabel()
+    }
+
+    private fun showPhoneProfiles() {
+        saveAll(null)
+        val r = phoneRoot()
+        val active = r.optString("active", T("默认", "Default"))
+        if (r.optJSONObject("list")?.has(active) != true) storePhone(r, active)
+        val list = phoneRoot().optJSONObject("list") ?: JSONObject()
+        val names = list.keys().asSequence().toList().sorted()
+        val all = T("全部", "All")
+        val items = ArrayList<PickerSheet.Item>()
+        items.add(PickerSheet.Item(badge = "+", title = T("＋ 新手机配置（随机）", "+ New phone profile (random)"), onPick = {
+            val et = makeInput("phone-${names.size + 1}").apply { setText("phone-${names.size + 1}"); selectAll() }
+            AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle(T("名称", "Name")).setView(et)
+                .setPositiveButton("OK") { _, _ ->
+                    val n = et.text.toString().trim().take(40).ifEmpty { "phone-${names.size + 1}" }
+                    storePhone(phoneRoot(), active)
+                    randomAll(); saveAll(null); storePhone(phoneRoot(), n)
+                    phoneBtn.text = phoneLabel(); toast(T("已创建 $n", "Created $n"))
+                }.setNegativeButton(T("取消", "Cancel"), null).show()
+        }))
+        for (n in names) {
+            val f = list.optJSONObject(n)
+            items.add(PickerSheet.Item(badge = n.take(1).uppercase(), title = n + if (n == active) T(" · 使用中", " · in use") else "",
+                subtitle = listOfNotNull(f?.optString("brand"), f?.optString("model"), f?.optString("sim_operator_name")).filter { it.isNotEmpty() }.joinToString(" · "),
+                onPick = {
+                    val acts = if (n == active) arrayOf(T("重命名", "Rename"), T("复制", "Duplicate")) else arrayOf(T("使用", "Use"), T("重命名", "Rename"), T("复制", "Duplicate"), T("删除", "Delete"))
+                    AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle(n).setItems(acts) { _, i ->
+                        val a = acts[i]
+                        val cur = phoneRoot(); val l = cur.optJSONObject("list") ?: JSONObject()
+                        when (a) {
+                            T("使用", "Use") -> usePhone(n)
+                            T("删除", "Delete") -> { l.remove(n); prefs.edit().putString("phone_profiles", cur.put("list", l).toString()).commit() }
+                            else -> {
+                                val et = makeInput(n).apply { setText(if (a == T("复制", "Duplicate")) "$n-copy" else n) }
+                                AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle(a).setView(et)
+                                    .setPositiveButton("OK") { _, _ ->
+                                        val nn = et.text.toString().trim().take(40)
+                                        if (nn.isNotEmpty() && !l.has(nn)) {
+                                            l.put(nn, l.optJSONObject(n) ?: JSONObject())
+                                            if (a == T("重命名", "Rename")) { l.remove(n); if (cur.optString("active") == n) cur.put("active", nn) }
+                                            prefs.edit().putString("phone_profiles", cur.put("list", l).toString()).commit()
+                                            phoneBtn.text = phoneLabel()
+                                        }
+                                    }.setNegativeButton(T("取消", "Cancel"), null).show()
+                            }
+                        }
+                    }.show()
+                }))
+        }
+        PickerSheet(this).show(T("手机配置 · 全局", "Phone profiles · system-wide"), T("搜索", "Search"), items, listOf(all), all, all)
+    }
+
+    /** Takes an app out of Mirage: back to Main, its profiles, shortcuts, own identity and scope row go. */
+    private fun removeApp(pkg: String, label: String, after: () -> Unit) {
+        val box = android.widget.CheckBox(this).apply { text = T("同时删除配置数据", "Also delete profile data"); isChecked = true; setTextColor(WHITE) }
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle(T("从 Mirage 移除 $label？", "Remove $label from Mirage?"))
+            .setMessage(T("应用的真实主账号数据保留。", "The app keeps its real Main data."))
+            .setView(box)
+            .setPositiveButton(T("移除", "Remove")) { _, _ ->
+                val wipe = box.isChecked
+                Thread {
+                    val ap = Profiles.get(this, pkg)
+                    var err: String? = null
+                    if (ap != null && ap.active != "p0") err = Profiles.switchNow(applicationContext, pkg, "p0")
+                    if (err == null && ap != null) {
+                        if (wipe) for (p in ap.list) if (p.id != "p0") RootProps.runSu(Profiles.deleteScript(pkg, p.id))
+                        try { getSystemService(android.content.pm.ShortcutManager::class.java)?.disableShortcuts(ap.list.map { "$pkg/${it.id}" }) } catch (_: Throwable) {}
+                        for (p in ap.list) Profiles.putFields(this, pkg, p.id, null)
+                        Profiles.remove(this, pkg)
+                    }
+                    if (err == null) AutoScope.release(applicationContext, pkg)
+                    runOnUiThread {
+                        if (err != null) { toast(T("移除失败：$err", "Remove failed: $err")); return@runOnUiThread }
+                        val m = appBlobs(); m.remove(pkg); prefs.edit().putString(SpoofSchema.APP_BLOBS_KEY, mapToJson(m)).commit()
+                        targets.remove(pkg); if (editingApp == pkg) { editingApp = null; loadSaved(); refreshHeader(); refreshConfigBtn() }
+                        publishSaved(); renderAppsList(); toast(T("已移除 $label", "Removed $label")); after()
+                    }
+                }.start()
+            }.setNegativeButton(T("取消", "Cancel"), null).show()
+    }
+
     /** The faked apps (targets, apps with their own profile or sandbox profiles), each opening its page. */
     private fun renderAppsList() {
         if (!::appsList.isInitialized) return
@@ -599,6 +712,7 @@ class MainActivity : Activity() {
             row.addView(TextView(this).apply { text = "›"; textSize = 20f; setTextColor(MUTED) })
             card.addView(row)
             card.setOnClickListener { showProfiles(pkg, label) }
+            card.setOnLongClickListener { removeApp(pkg, label) {}; true }
             appsList.addView(card)
         }
     }
@@ -756,6 +870,8 @@ class MainActivity : Activity() {
                 }.setNegativeButton(T("取消", "Cancel"), null).show()
         }.apply { minHeight = dp(46); minimumHeight = dp(46) })
 
+        root.addView(smallButton(T("从 Mirage 移除这个应用", "Remove from Mirage")) { removeApp(pkg, label) { dlg.dismiss() } }.apply { setTextColor(RED) },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
         render()
         dlg.setContentView(root)
         dlg.window?.let { w ->
@@ -1230,7 +1346,9 @@ class MainActivity : Activity() {
         }
         boardRow(if (sysWide) 1 else 0, T("全局模式", "System-wide"), if (sysWide) T("开", "On") else T("关 · 只作用于勾选的应用", "Off · ticked apps only"))
         if (sysWide) {
-            boardRow(when (propsState) { true -> 1; false -> 2; else -> 0 }, T("机型属性模块", "Model props module"),
+            val needProps = prefs.getBoolean(SpoofSchema.SYSTEM_KEY, false) && RootProps.propsFor(savedDefaultFields()).isNotEmpty()
+            if (!needProps && propsState != true) boardRow(0, T("机型属性模块", "Model props module"), T("不需要：全局配置没有机型", "Not needed: no model in the system-wide profile"))
+            else boardRow(when (propsState) { true -> 1; false -> 2; else -> 0 }, T("机型属性模块", "Model props module"),
                 when (propsState) { true -> "mirage_props " + T("已加载", "loaded"); false -> T("未安装：保存一次", "Not installed: tap Save once"); else -> "…" })
             val want = prefs.getString(SpoofSchema.valKey("model"), "").orEmpty()
             val on = prefs.getBoolean(SpoofSchema.onKey("model"), false) && want.isNotEmpty()

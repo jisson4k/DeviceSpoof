@@ -18,12 +18,22 @@ class ProfilesTest {
 
     @Test fun rerollKeepsModelNewIds() {
         val base = mapOf("brand" to "samsung", "model" to "SM-S938B", "imei" to "350000000000000", "android_id" to "0123456789abcdef", "sim_operator" to "60301", "subscriber_id" to "603010000000000", "_profile" to "p0")
-        val r = Profiles.rerolled(base)
+        val r = Profiles.rerolledFull(base)
         assertEquals("SM-S938B", r["model"])
         assertNotEquals(base["imei"], r["imei"])
         assertNotEquals(base["android_id"], r["android_id"])
         assertTrue(r["subscriber_id"]!!.startsWith("60301"))
         assertFalse(r.containsKey("_profile"))
+    }
+
+    @Test fun profilesLayerOnSystemWide() {
+        val sys = mapOf("model" to "SM-A366W", "imei" to "350000000000001", "android_id" to "aaaaaaaaaaaaaaaa", "gps_lat" to "30.0")
+        val prof = mapOf("model" to "OLD", "imei" to "999", "android_id" to "bbbbbbbbbbbbbbbb", "gps_lat" to "25.2")
+        val f = Profiles.layered(sys, prof, "p2")
+        assertEquals("SM-A366W", f["model"]); assertEquals("350000000000001", f["imei"])
+        assertEquals("bbbbbbbbbbbbbbbb", f["android_id"]); assertEquals("25.2", f["gps_lat"]); assertEquals("p2", f["_profile"])
+        val n = Profiles.rerolled(sys)
+        assertEquals(setOf("android_id", "gps_lat"), n.keys); assertNotEquals(sys["android_id"], n["android_id"])
     }
 
     @Test fun archiveScriptParts() {
