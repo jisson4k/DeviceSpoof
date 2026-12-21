@@ -193,6 +193,7 @@ class HookEngine(
         }
         inGroup("hw") { hookHardware() }
         if (fields["_profile"] != null) inGroup("ids") { hookKeystore() }
+        fields["_profile"]?.takeIf { it != "p0" }?.let { inGroup("ids") { hookProfileIsolation() } }
         inGroup("ids") { hookAdAndDrmIds() }
     }
 
@@ -219,6 +220,33 @@ class HookEngine(
         } catch (t: Throwable) {
             warn("MediaDrm hook", t)
         }
+    }
+
+    // ------------------------------------------------------------------ sandbox: isolation for non-Main profiles
+
+    /** Own clipboard (nothing in or out), no phone accounts, and public folders moved into the app's own
+     *  Android/media dir, which the profile switch already swaps per profile. */
+    private var localClip: android.content.ClipData? = null
+
+    private fun hookProfileIsolation() {
+        val cm = android.content.ClipboardManager::class.java
+        hookAllByName(cm, "setPrimaryClip", object : XposedInterface.Hooker {
+            override fun intercept(chain: XposedInterface.Chain): Any? { localClip = chain.getArg(0) as? android.content.ClipData; return null }
+        })
+        hookAllByName(cm, "getPrimaryClip", object : XposedInterface.Hooker { override fun intercept(chain: XposedInterface.Chain): Any? = localClip })
+        hookAllByName(cm, "getPrimaryClipDescription", object : XposedInterface.Hooker { override fun intercept(chain: XposedInterface.Chain): Any? = localClip?.description })
+        hookAllByName(cm, "hasPrimaryClip", object : XposedInterface.Hooker { override fun intercept(chain: XposedInterface.Chain): Any = localClip != null })
+        hookAllByName(cm, "clearPrimaryClip", object : XposedInterface.Hooker { override fun intercept(chain: XposedInterface.Chain): Any? { localClip = null; return null } })
+        val am = android.accounts.AccountManager::class.java
+        val none = object : XposedInterface.Hooker { override fun intercept(chain: XposedInterface.Chain): Any = emptyArray<android.accounts.Account>() }
+        for (n in listOf("getAccounts", "getAccountsByType", "getAccountsByTypeForPackage", "getAccountsAsUser")) hookAllByName(am, n, none)
+        val pkgName = monitorPkg ?: return
+        hookOne(android.os.Environment::class.java.getDeclaredMethod("getExternalStoragePublicDirectory", String::class.java), object : XposedInterface.Hooker {
+            override fun intercept(chain: XposedInterface.Chain): Any? {
+                val type = (chain.getArg(0) as? String)?.takeIf { it.isNotEmpty() } ?: return chain.proceed()
+                return java.io.File("/storage/emulated/0/Android/media/$pkgName/$type").also { try { it.mkdirs() } catch (_: Throwable) {} }
+            }
+        })
     }
 
     // ------------------------------------------------------------------ sandbox: keystore per profile
@@ -308,6 +336,9 @@ class HookEngine(
         m
     }
 
+    /** Real values seen before faking (real -> field): an app served one of these is a leak in the monitor. */
+    private val realValues = java.util.concurrent.ConcurrentHashMap<String, String>()
+
     private fun watched(exec: Executable, inner: XposedInterface.Hooker): XposedInterface.Hooker {
         val pkg = (monitorPkg ?: return inner) + "#" + (fields["_profile"] ?: "")
         val where = "${exec.declaringClass?.simpleName}.${exec.name}"
@@ -318,6 +349,7 @@ class HookEngine(
                     val s = when (r) { is String -> r; is Number -> r.toString(); is CharSequence -> r.toString(); else -> null }
                     val key = if (s != null) fakeValues[s] else null
                     if (key != null) Monitor.record(pkg, where, key, s!!)
+                    else if (s != null) realValues[s]?.let { Monitor.record(pkg, where, "!$it", s) }
                 } catch (_: Throwable) {
                 }
                 return r
@@ -373,7 +405,9 @@ class HookEngine(
         for ((key, fieldName) in map) {
             val v = fields[key] ?: continue
             try {
-                setStaticField(Build::class.java, fieldName, v)
+                (Build::class.java.getDeclaredField(fieldName).get(null) as? String)?.let { if (it != v && it.length >= 2) realValues[it] = key }
+                // The boot props module already fakes Build at zygote: only a still-real value counts as a failure
+                if (Build::class.java.getDeclaredField(fieldName).get(null) as? String != v) setStaticField(Build::class.java, fieldName, v)
                 mark(true)
             } catch (t: Throwable) {
                 mark(false, "Build.$fieldName")
@@ -386,6 +420,11 @@ class HookEngine(
     private fun setStaticField(cls: Class<*>, fieldName: String, value: String) {
         val f = cls.getDeclaredField(fieldName)
         f.isAccessible = true
+        try { f.set(null, value); return } catch (_: IllegalAccessException) {}
+        // ART refuses writes to static final fields: clear FINAL in the Field's own access flags, then retry
+        val af = java.lang.reflect.Field::class.java.getDeclaredField("accessFlags")
+        af.isAccessible = true
+        af.setInt(f, af.getInt(f) and java.lang.reflect.Modifier.FINAL.inv())
         f.set(null, value)
     }
 

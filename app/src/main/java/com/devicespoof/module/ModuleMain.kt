@@ -49,8 +49,50 @@ class ModuleMain : XposedModule() {
             eng.installSystemServer()
             Status.store(Status.beatJson("android", "system", eng.stats, eng.errors, 0))
             log(Log.INFO, TAG, "system_server: live system-wide hooks installed")
+            installLaunchRouter(param.classLoader)
         } catch (t: Throwable) {
             log(Log.ERROR, TAG, "onSystemServerStarting error", t)
+        }
+    }
+
+    /**
+     * Profiles never mix: a launcher tap on an app whose live profile is not Main goes through Mirage's
+     * trampoline, which brings Main's data back before the app starts. Profile shortcuts and Mirage's own
+     * launches carry EXTRA_VIA and pass. Hooked at ActivityStarter.execute(), before the target resolves.
+     */
+    private fun installLaunchRouter(cl: ClassLoader) {
+        try {
+            val starter = Class.forName("com.android.server.wm.ActivityStarter", false, cl)
+            val exec = starter.getDeclaredMethod("execute")
+            val reqF = starter.getDeclaredField("mRequest").apply { isAccessible = true }
+            hook(exec).intercept(object : XposedInterface.Hooker {
+                override fun intercept(chain: XposedInterface.Chain): Any? {
+                    try {
+                        val req = reqF.get(chain.thisObject) ?: return chain.proceed()
+                        val rc = req.javaClass
+                        val intF = rc.getDeclaredField("intent").apply { isAccessible = true }
+                        val intent = intF.get(req) as? android.content.Intent ?: return chain.proceed()
+                        val pkg = intent.component?.packageName ?: return chain.proceed()
+                        val tap = intent.action == android.content.Intent.ACTION_MAIN && intent.hasCategory(android.content.Intent.CATEGORY_LAUNCHER)
+                        if (!tap || pkg == SpoofSchema.MODULE_PKG) return chain.proceed()
+                        val via = try { intent.getBooleanExtra(Profiles.EXTRA_VIA, false) } catch (_: Throwable) { false }
+                        val own = readAppOverride(pkg)
+                        val active = own?.let { try { JSONObject(it).optJSONObject("fields")?.optString("_profile", "") } catch (_: Throwable) { null } }
+                        val to = Profiles.routeFor(active, via, tap) ?: return chain.proceed()
+                        val ni = android.content.Intent(intent).setComponent(android.content.ComponentName(SpoofSchema.MODULE_PKG, ProfileLaunchActivity::class.java.name))
+                            .setAction(android.content.Intent.ACTION_VIEW).putExtra(Profiles.EXTRA_PKG, pkg).putExtra(Profiles.EXTRA_ID, to)
+                        ni.categories?.toList()?.forEach { ni.removeCategory(it) }
+                        intF.set(req, ni)
+                        for (n in listOf("activityInfo", "resolveInfo", "resolvedType")) try { rc.getDeclaredField(n).apply { isAccessible = true }.set(req, null) } catch (_: Throwable) {}
+                    } catch (t: Throwable) {
+                        log(Log.WARN, TAG, "launch router: $t")
+                    }
+                    return chain.proceed()
+                }
+            })
+            log(Log.INFO, TAG, "launch router installed")
+        } catch (t: Throwable) {
+            log(Log.WARN, TAG, "launch router not installed: $t")
         }
     }
 

@@ -32,6 +32,15 @@
             </intent-filter>
         </activity>
 
+        <!-- Profile shortcuts + launcher taps routed by system_server land here (no UI) -->
+        <activity
+            android:name=".ProfileLaunchActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
         <!-- Xposed / LSPosed 模块声明 -->
         <meta-data android:name="xposedmodule" android:value="true" />
         <meta-data android:name="xposeddescription" android:value="@string/xposed_desc" />

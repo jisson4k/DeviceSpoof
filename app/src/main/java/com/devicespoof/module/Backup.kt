@@ -98,7 +98,7 @@ object Backup {
 
     /** Export folders, newest first (root). */
     fun list(): List<String> = (RootProps.runSu("ls -1 '$DIR' 2>/dev/null\necho MIRAGE_OK\n") ?: "")
-        .lines().map { it.trim() }.filter { Regex("^[0-9]{8}-[0-9]{6}$").matches(it) }.sortedDescending()
+        .lines().map { it.trim() }.filter { Regex("^[0-9]{8}-[0-9]{6}(\\.mirage)?$").matches(it) }.sortedDescending()
 
     class ImportResult(val profiles: Int, val skipped: List<String>, val older: List<String>)
 
@@ -138,5 +138,93 @@ object Backup {
             if (RootProps.runSu(script.toString())?.contains("MIRAGE_OK") != true) return null
         }
         return ImportResult(n, skipped, older)
+    }
+
+    // ---------------------------------------------------------------- password-locked archive
+
+    private val MAGIC = "MIRAGE1".toByteArray()
+
+    private fun keys(pw: CharArray, salt: ByteArray): Pair<javax.crypto.spec.SecretKeySpec, javax.crypto.spec.SecretKeySpec> {
+        val k = javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+            .generateSecret(javax.crypto.spec.PBEKeySpec(pw, salt, 120000, 512)).encoded
+        return javax.crypto.spec.SecretKeySpec(k.copyOfRange(0, 32), "AES") to javax.crypto.spec.SecretKeySpec(k.copyOfRange(32, 64), "HmacSHA256")
+    }
+
+    /** Pure (unit-tested): AES-256-CTR + HMAC-SHA256 (encrypt-then-MAC), streamed, key from the password. */
+    fun encrypt(input: java.io.InputStream, out: java.io.OutputStream, pw: CharArray) {
+        val rnd = java.security.SecureRandom()
+        val salt = ByteArray(16).also { rnd.nextBytes(it) }; val iv = ByteArray(16).also { rnd.nextBytes(it) }
+        val (ek, mk) = keys(pw, salt)
+        val c = javax.crypto.Cipher.getInstance("AES/CTR/NoPadding").apply { init(javax.crypto.Cipher.ENCRYPT_MODE, ek, javax.crypto.spec.IvParameterSpec(iv)) }
+        val mac = javax.crypto.Mac.getInstance("HmacSHA256").apply { init(mk) }
+        out.write(MAGIC); out.write(salt); out.write(iv); mac.update(salt); mac.update(iv)
+        val buf = ByteArray(65536)
+        while (true) {
+            val n = input.read(buf); if (n < 0) break
+            val e = c.update(buf, 0, n) ?: continue
+            mac.update(e); out.write(e)
+        }
+        c.doFinal()?.let { if (it.isNotEmpty()) { mac.update(it); out.write(it) } }
+        out.write(mac.doFinal()); out.flush()
+    }
+
+    /** Pure (unit-tested): false = wrong password or damaged file (nothing usable was written then). */
+    fun decrypt(input: java.io.InputStream, out: java.io.OutputStream, pw: CharArray): Boolean {
+        val head = ByteArray(MAGIC.size + 32)
+        if (readFully(input, head) != head.size || !head.copyOfRange(0, MAGIC.size).contentEquals(MAGIC)) return false
+        val salt = head.copyOfRange(MAGIC.size, MAGIC.size + 16); val iv = head.copyOfRange(MAGIC.size + 16, MAGIC.size + 32)
+        val (ek, mk) = keys(pw, salt)
+        val c = javax.crypto.Cipher.getInstance("AES/CTR/NoPadding").apply { init(javax.crypto.Cipher.DECRYPT_MODE, ek, javax.crypto.spec.IvParameterSpec(iv)) }
+        val mac = javax.crypto.Mac.getInstance("HmacSHA256").apply { init(mk) }
+        mac.update(salt); mac.update(iv)
+        // keep the last 32 bytes back: they are the tag
+        val buf = ByteArray(65536); var tail = ByteArray(0)
+        while (true) {
+            val n = input.read(buf); if (n < 0) break
+            val all = tail + buf.copyOfRange(0, n)
+            if (all.size <= 32) { tail = all; continue }
+            val body = all.copyOfRange(0, all.size - 32); tail = all.copyOfRange(all.size - 32, all.size)
+            mac.update(body); c.update(body)?.let { out.write(it) }
+        }
+        c.doFinal()?.let { out.write(it) }
+        out.flush()
+        return tail.size == 32 && java.security.MessageDigest.isEqual(mac.doFinal(), tail)
+    }
+
+    private fun readFully(i: java.io.InputStream, b: ByteArray): Int {
+        var o = 0
+        while (o < b.size) { val n = i.read(b, o, b.size - o); if (n < 0) break; o += n }
+        return o
+    }
+
+    private fun su(cmd: String): Process = ProcessBuilder("su", "-c", cmd).start()
+
+    /** Locks an export folder into Download/Mirage/<ts>.mirage with a password (the plain folder is removed). */
+    fun lock(ctx: Context, folder: String, pw: CharArray): Boolean {
+        val ts = folder.substringAfterLast('/')
+        if (!Regex("^[0-9]{8}-[0-9]{6}$").matches(ts)) return false
+        val tmp = File(ctx.cacheDir, "$ts.mirage")
+        val p = su("tar -cf - -C '$DIR' '$ts'")
+        tmp.outputStream().buffered().use { o -> p.inputStream.use { encrypt(it, o, pw) } }
+        if (p.waitFor() != 0) { tmp.delete(); return false }
+        tmp.setReadable(true, false)
+        val ok = RootProps.runSu("mv '${tmp.absolutePath}' '$DIR/$ts.mirage' && rm -rf '$DIR/$ts' && chown 1023:1023 '$DIR/$ts.mirage' && echo MIRAGE_OK\n")?.contains("MIRAGE_OK") == true
+        tmp.delete()
+        return ok
+    }
+
+    /** Unlocks Download/Mirage/<ts>.mirage back to its folder. False = wrong password. */
+    fun unlock(ctx: Context, name: String, pw: CharArray): Boolean {
+        val ts = name.removeSuffix(".mirage")
+        if (!Regex("^[0-9]{8}-[0-9]{6}$").matches(ts)) return false
+        val tmp = File(ctx.cacheDir, "$ts.tar")
+        val p = su("cat '$DIR/$ts.mirage'")
+        val ok = tmp.outputStream().buffered().use { o -> p.inputStream.use { decrypt(it, o, pw) } }
+        p.waitFor()
+        if (!ok) { tmp.delete(); return false }
+        tmp.setReadable(true, false)
+        val r = RootProps.runSu("tar -xf '${tmp.absolutePath}' -C '$DIR' && echo MIRAGE_OK\n")?.contains("MIRAGE_OK") == true
+        tmp.delete()
+        return r
     }
 }

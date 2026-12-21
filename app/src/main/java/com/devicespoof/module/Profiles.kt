@@ -169,4 +169,85 @@ echo MIRAGE_OK
         require(safe(pkg, id) && id != "p0")
         return "rm -rf '$SANDBOX/$pkg/$id'\necho MIRAGE_OK\n"
     }
+
+    // ---------------------------------------------------------------- switch + open (shortcuts, launcher icon)
+
+    const val EXTRA_PKG = "mirage_pkg"
+    const val EXTRA_ID = "mirage_profile"
+    /** Set on every launch Mirage itself makes, so the launch router lets it through. */
+    const val EXTRA_VIA = "mirage_via"
+
+    /** Writes [id]'s identity as the app's own blob (with "_profile") in local prefs. */
+    fun activate(ctx: Context, pkg: String, id: String) {
+        val sp = SpoofSchema.prefs(ctx)
+        val f = LinkedHashMap(fieldsOf(ctx, pkg, id) ?: return)
+        f["_profile"] = id
+        val targets = sp.getStringSet(SpoofSchema.TARGETS_KEY, emptySet()) ?: emptySet()
+        val map = try { JSONObject(sp.getString(SpoofSchema.APP_BLOBS_KEY, "{}") ?: "{}") } catch (_: Throwable) { JSONObject() }
+        map.put(pkg, SpoofSchema.makeBlob(f, targets))
+        sp.edit().putString(SpoofSchema.APP_BLOBS_KEY, map.toString()).commit()
+    }
+
+    /** Blocking: swaps the app's data to [id] (if not already), activates and publishes. Null = ok, else the error. */
+    fun switchNow(ctx: Context, pkg: String, id: String): String? {
+        val ap = get(ctx, pkg) ?: return "no profiles"
+        if (ap.list.none { it.id == id }) return "profile deleted"
+        if (id != ap.active) {
+            val out = RootProps.runSu(switchScript(pkg, ap.active, id)) ?: return "root"
+            if (!out.contains("MIRAGE_OK")) return Regex("MIRAGE_ERR (.*)").find(out)?.groupValues?.get(1) ?: out.takeLast(120)
+            put(ctx, pkg, ap.copy(active = id))
+        }
+        activate(ctx, pkg, id)
+        // the module service binds a moment after a cold start
+        for (i in 0 until 20) { if (RemotePrefs.publishFromLocal(ctx)) break; Thread.sleep(100) }
+        return null
+    }
+
+    /** Pins a home-screen shortcut that opens [pkg] in profile [id], labelled with the profile's name. */
+    fun pinShortcut(ctx: Context, pkg: String, id: String, name: String): Boolean = try {
+        val sm = ctx.getSystemService(android.content.pm.ShortcutManager::class.java)
+        val d = ctx.packageManager.getApplicationIcon(pkg)
+        val bmp = android.graphics.Bitmap.createBitmap(192, 192, android.graphics.Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(bmp)
+        d.setBounds(0, 0, 192, 192); d.draw(c)
+        // small Mirage dot so profile icons stand apart from the app's own
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        paint.color = 0xFF7C4DFF.toInt(); c.drawCircle(160f, 160f, 30f, paint)
+        paint.color = 0xFFFFFFFF.toInt(); paint.textSize = 36f; paint.textAlign = android.graphics.Paint.Align.CENTER
+        paint.isFakeBoldText = true; c.drawText("M", 160f, 173f, paint)
+        val i = android.content.Intent(ctx, ProfileLaunchActivity::class.java).setAction(android.content.Intent.ACTION_VIEW)
+            .putExtra(EXTRA_PKG, pkg).putExtra(EXTRA_ID, id)
+        val info = android.content.pm.ShortcutInfo.Builder(ctx, "$pkg/$id").setShortLabel(name.take(24)).setLongLabel(name)
+            .setIcon(android.graphics.drawable.Icon.createWithBitmap(bmp)).setIntent(i).build()
+        sm != null && sm.isRequestPinShortcutSupported && sm.requestPinShortcut(info, null)
+    } catch (_: Throwable) { false }
+
+    /** Pure (unit-tested): which profile a launcher tap should open. Null = let it through as is. */
+    fun routeFor(activeInBlob: String?, viaMirage: Boolean, isLauncherTap: Boolean): String? =
+        if (viaMirage || !isLauncherTap || activeInBlob.isNullOrEmpty() || activeInBlob == "p0") null else "p0"
+}
+
+/** No-UI trampoline: a profile shortcut (or the app's own icon while another profile is live) lands here. */
+class ProfileLaunchActivity : android.app.Activity() {
+    override fun onCreate(savedInstanceState: android.os.Bundle?) {
+        super.onCreate(savedInstanceState)
+        val pkg = intent?.getStringExtra(Profiles.EXTRA_PKG)
+        val id = intent?.getStringExtra(Profiles.EXTRA_ID) ?: "p0"
+        if (pkg == null || !Profiles.safe(pkg, id) || Profiles.get(this, pkg) == null) { finish(); return }
+        val name = Profiles.get(this, pkg)?.list?.firstOrNull { it.id == id }?.name ?: id
+        val app = applicationContext
+        if (Profiles.get(this, pkg)?.active != id)
+            android.widget.Toast.makeText(app, T("正在打开 $name…", "Opening $name…"), android.widget.Toast.LENGTH_SHORT).show()
+        Thread {
+            val err = try { Profiles.switchNow(app, pkg, id) } catch (t: Throwable) { t.toString() }
+            runOnUiThread {
+                if (err != null) android.widget.Toast.makeText(app, T("切换失败：$err", "Switch failed: $err"), android.widget.Toast.LENGTH_LONG).show()
+                else packageManager.getLaunchIntentForPackage(pkg)?.let {
+                    it.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(Profiles.EXTRA_VIA, true)
+                    try { startActivity(it) } catch (_: Throwable) {}
+                }
+                finish()
+            }
+        }.start()
+    }
 }

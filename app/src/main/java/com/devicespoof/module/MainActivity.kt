@@ -40,6 +40,8 @@ class MainActivity : Activity() {
     private lateinit var targetBtn: Button
     private lateinit var configBtn: Button
     private lateinit var resetOverrideBtn: Button
+    private lateinit var editRow: LinearLayout
+    private lateinit var appsList: LinearLayout
     private lateinit var systemSwitch: android.widget.CompoundButton
 
     /** 当前正在编辑的配置对象：null = 默认配置（所有未单独配置的生效应用共用）；非 null = 该包名应用的单独配置 */
@@ -323,7 +325,8 @@ class MainActivity : Activity() {
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         quick.addView(qRow)
         val pRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(6), 0, 0) }
-        configBtn = smallButton(T("配置：默认", "Profile: Default")) { showConfigDialog() }
+        editRow = pRow.apply { visibility = View.GONE }
+        configBtn = smallButton(T("配置：默认", "Profile: Default")) { switchTo(null); selectTab(TAB_APPS) }
         pRow.addView(configBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         resetOverrideBtn = smallButton(T("跟随默认", "Use default")) { confirmResetOverride() }.apply { visibility = View.GONE }
         pRow.addView(resetOverrideBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(6) })
@@ -410,19 +413,9 @@ class MainActivity : Activity() {
         scopeCard.addView(scRow)
         page(TAB_APPS).addView(scopeCard)
 
-        val profCard = makeCard(null)
-        val pfRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        val pfCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        pfCol.addView(TextView(this).apply {
-            text = T("应用配置 · 沙盒", "App profiles · sandbox"); textSize = 14f; setTextColor(WHITE); setTypeface(typeface, Typeface.BOLD)
-        })
-        pfCol.addView(TextView(this).apply {
-            text = T("一个应用多个账号，各自数据和身份", "Several accounts per app, each with its own data and ID"); textSize = 12f; setTextColor(MUTED)
-        })
-        pfRow.addView(pfCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        pfRow.addView(smallButton(T("管理", "Manage")) { showProfileApps() })
-        profCard.addView(pfRow)
-        page(TAB_APPS).addView(profCard)
+        appsList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        page(TAB_APPS).addView(appsList)
+        renderAppsList()
 
         // ---- Settings: live status board ----
         buildSettingsPage(page(TAB_SETTINGS))
@@ -579,6 +572,37 @@ class MainActivity : Activity() {
         PickerSheet(this).show(T("应用配置 · 沙盒", "App profiles · sandbox"), T("搜索应用", "Search apps"), items, listOf(all, hasChip), all, all)
     }
 
+    /** The faked apps (targets, apps with their own profile or sandbox profiles), each opening its page. */
+    private fun renderAppsList() {
+        if (!::appsList.isInitialized) return
+        appsList.removeAllViews()
+        val pm = packageManager
+        val pkgs = (targets + Profiles.apps(this) + appBlobs().keys).filter { it != packageName && isInstalled(it) }.toSortedSet()
+        appsList.addView(TextView(this).apply {
+            text = T("伪装的应用 · ${pkgs.size}", "Faked apps · ${pkgs.size}"); textSize = 12f; setTextColor(ACCENT_LIGHT)
+            setTypeface(typeface, Typeface.BOLD); setPadding(dp(4), dp(10), 0, dp(6))
+        })
+        for (pkg in pkgs) {
+            val label = try { pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString() } catch (_: Throwable) { pkg }
+            val ap = Profiles.get(this, pkg)
+            val card = makeCard(null)
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            try { row.addView(android.widget.ImageView(this).apply { setImageDrawable(pm.getApplicationIcon(pkg)) }, LinearLayout.LayoutParams(dp(36), dp(36)).apply { rightMargin = dp(12) }) } catch (_: Throwable) {}
+            val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            col.addView(TextView(this).apply { text = label; textSize = 14f; setTextColor(WHITE); setTypeface(typeface, Typeface.BOLD) })
+            col.addView(TextView(this).apply {
+                textSize = 12f; setTextColor(MUTED)
+                text = if (ap != null) T("${ap.list.size} 个配置 · 当前 ", "${ap.list.size} profiles · live: ") + (ap.list.firstOrNull { it.id == ap.active }?.name ?: ap.active)
+                else T("默认身份", "Default identity")
+            })
+            row.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            row.addView(TextView(this).apply { text = "›"; textSize = 20f; setTextColor(MUTED) })
+            card.addView(row)
+            card.setOnClickListener { showProfiles(pkg, label) }
+            appsList.addView(card)
+        }
+    }
+
     private fun profileSummary(f: Map<String, String>?): String {
         if (f == null) return T("未设置", "not set")
         val model = listOf(f["brand"], f["model"]).filter { !it.isNullOrEmpty() }.joinToString(" ")
@@ -679,6 +703,9 @@ class MainActivity : Activity() {
                     dlg.dismiss(); selectTab(TAB_DEVICE); switchTo(pkg)
                 }, lp())
                 else r2.addView(smallButton(T("切换", "Switch")) { launch(p.id, false) }, lp())
+                r2.addView(smallButton(T("桌面", "Home")) {
+                    toast(if (Profiles.pinShortcut(this, pkg, p.id, p.name)) T("已请求添加到桌面", "Adding to home screen") else T("桌面不支持快捷方式", "Launcher doesn't support shortcuts"))
+                }, lp())
                 r2.addView(smallButton(T("重命名", "Rename")) {
                     val et = makeInput(p.name).apply { setText(p.name) }
                     AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
@@ -687,7 +714,7 @@ class MainActivity : Activity() {
                             val n = et.text.toString().trim().take(40)
                             val cur = Profiles.get(this, pkg)
                             if (n.isNotEmpty() && cur != null) Profiles.put(this, pkg, cur.copy(list = cur.list.map { if (it.id == p.id) it.copy(name = n) else it }))
-                            render()
+                            render(); renderAppsList()
                         }.setNegativeButton(T("取消", "Cancel"), null).show()
                 }, lp())
                 if (!active && p.id != "p0") r2.addView(smallButton(T("删除", "Delete")) {
@@ -715,12 +742,18 @@ class MainActivity : Activity() {
 
         root.addView(makeButton(T("＋ 新配置（新账号 + 新身份）", "+ New profile (new account + new ID)"), primary = false) {
             val cur = Profiles.get(this, pkg) ?: return@makeButton
-            val next = Profiles.added(cur, T("配置 ", "Profile ") + (cur.list.size + 1))
-            val id = next.list.last().id
-            Profiles.put(this, pkg, next)
-            Profiles.putFields(this, pkg, id, Profiles.rerolled(Profiles.fieldsOf(this, pkg, cur.active) ?: savedDefaultFields()))
-            render()
-            toast(T("已添加：启动后是全新的账号", "Added: it starts as a fresh install"))
+            val et = makeInput(label.lowercase() + "-" + (cur.list.size + 1)).apply { setText(label.lowercase().replace(' ', '-') + "-" + (cur.list.size + 1)); selectAll() }
+            AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle(T("新配置名称", "New profile name")).setView(et)
+                .setPositiveButton("OK") { _, _ ->
+                    val n = et.text.toString().trim().take(40).ifEmpty { label + "-" + (cur.list.size + 1) }
+                    val next = Profiles.added(cur, n)
+                    val id = next.list.last().id
+                    Profiles.put(this, pkg, next)
+                    Profiles.putFields(this, pkg, id, Profiles.rerolled(Profiles.fieldsOf(this, pkg, cur.active) ?: savedDefaultFields()))
+                    render(); renderAppsList()
+                    toast(T("已添加：启动后是全新的账号", "Added: it starts as a fresh install"))
+                }.setNegativeButton(T("取消", "Cancel"), null).show()
         }.apply { minHeight = dp(46); minimumHeight = dp(46) })
 
         render()
@@ -737,23 +770,43 @@ class MainActivity : Activity() {
                 }
             } catch (_: Throwable) {}
         }
+        dlg.setOnDismissListener { renderAppsList() }
         dlg.show()
         root.requestApplyInsets()
     }
 
     // ------------------------------------------------------------------ export / import
 
+    /** Asks for a password (empty = none when [optional]). */
+    private fun askPassword(title: String, optional: Boolean, done: (CharArray?) -> Unit) {
+        val et = makeInput(if (optional) T("密码（留空 = 不加密）", "Password (empty = not locked)") else T("密码", "Password")).apply {
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle(title).setView(et)
+            .setPositiveButton("OK") { _, _ -> val t = et.text.toString(); done(if (t.isEmpty()) null else t.toCharArray()) }
+            .setNegativeButton(T("取消", "Cancel"), null).show()
+    }
+
     private fun doExport() {
         saveAll(null)
-        toast(T("正在导出到 Download/Mirage…", "Exporting to Download/Mirage…"))
-        val labels = labelCache ?: appLabelMap().also { labelCache = it }
-        Thread {
-            val out = try { Backup.export(applicationContext, labels) } catch (_: Throwable) { null }
-            runOnUiThread {
-                toast(if (out != null) T("已导出：Download/Mirage/${out.substringAfterLast('/')}", "Exported: Download/Mirage/${out.substringAfterLast('/')}")
-                else T("导出失败：需要 root", "Export failed: needs root"))
-            }
-        }.start()
+        askPassword(T("导出到 Download/Mirage", "Export to Download/Mirage"), true) { pw ->
+            toast(T("正在导出到 Download/Mirage…", "Exporting to Download/Mirage…"))
+            val labels = labelCache ?: appLabelMap().also { labelCache = it }
+            Thread {
+                var out = try { Backup.export(applicationContext, labels) } catch (_: Throwable) { null }
+                var locked = false
+                if (out != null && pw != null) {
+                    locked = try { Backup.lock(applicationContext, out, pw) } catch (_: Throwable) { false }
+                    java.util.Arrays.fill(pw, ' ')
+                    if (!locked) out = null
+                }
+                runOnUiThread {
+                    val name = out?.substringAfterLast('/')?.let { if (locked) "$it.mirage" else it }
+                    toast(if (name != null) T("已导出：Download/Mirage/$name", "Exported: Download/Mirage/$name")
+                    else T("导出失败：需要 root", "Export failed: needs root"))
+                }
+            }.start()
+        }
     }
 
     private fun doImport() {
@@ -763,11 +816,22 @@ class MainActivity : Activity() {
                 if (list.isEmpty()) { toast(T("Download/Mirage 里没有导出", "No exports in Download/Mirage")); return@runOnUiThread }
                 AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                     .setTitle(T("从 Download/Mirage 导入", "Import from Download/Mirage"))
-                    .setItems(list.toTypedArray()) { _, i ->
+                    .setItems(list.map { if (it.endsWith(".mirage")) "🔒 $it" else it }.toTypedArray()) { _, i ->
+                        val pick = list[i]
+                        fun go(pw: CharArray?) {
                         toast(T("导入中…", "Importing…"))
                         Thread {
-                            val r = try { Backup.import(applicationContext, list[i]) } catch (_: Throwable) { null }
+                            var folder = pick
+                            var bad = false
+                            if (pick.endsWith(".mirage")) {
+                                folder = pick.removeSuffix(".mirage")
+                                bad = !(try { Backup.unlock(applicationContext, pick, pw ?: CharArray(0)) } catch (_: Throwable) { false })
+                                pw?.let { java.util.Arrays.fill(it, ' ') }
+                            }
+                            val r = if (bad) null else try { Backup.import(applicationContext, folder) } catch (_: Throwable) { null }
+                            if (!bad && pick.endsWith(".mirage")) RootProps.runSu("rm -rf '${Backup.DIR}/$folder'\necho MIRAGE_OK\n")
                             runOnUiThread {
+                                if (bad) { toast(T("密码错误或文件损坏", "Wrong password or damaged file")); return@runOnUiThread }
                                 if (r == null) { toast(T("导入失败：需要 root", "Import failed: needs root")); return@runOnUiThread }
                                 targets.clear(); targets.addAll(prefs.getStringSet(SpoofSchema.TARGETS_KEY, emptySet()) ?: emptySet())
                                 editingApp = null; loadSaved(); refreshHeader(); refreshConfigBtn(); refreshModeHints()
@@ -776,8 +840,11 @@ class MainActivity : Activity() {
                                 if (r.skipped.isNotEmpty()) msg += T("；未安装，跳过：", "; not installed, skipped: ") + r.skipped.joinToString()
                                 if (r.older.isNotEmpty()) msg += T("；本机版本更旧，先更新：", "; older app version here, update first: ") + r.older.joinToString()
                                 AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle(T("导入完成", "Import done")).setMessage(msg).setPositiveButton("OK", null).show()
+                                renderAppsList()
                             }
                         }.start()
+                        }
+                        if (pick.endsWith(".mirage")) askPassword(T("解锁 $pick", "Unlock $pick"), false) { go(it) } else go(null)
                     }.setNegativeButton(T("取消", "Cancel"), null).show()
             }
         }.start()
@@ -889,9 +956,11 @@ class MainActivity : Activity() {
         for ((pkg, profs) in tree.entries.take(10)) {
             val beat = beats?.optJSONObject(pkg)
             val failed = beat?.optJSONObject("g")?.let { g -> Status.GROUPS.filter { g.optString(it) == "fail" || g.optString(it) == "part" } } ?: emptyList()
+            val leaked = profs.values.any { m -> m.keys.any { it.startsWith("!") } }
             val total = profs.values.sumOf { m -> m.values.sumOf { it.n } }
             val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(10), 0, dp(4)) }
-            head.addView(iconView(if (failed.isEmpty()) "ic_m_check_circle" else "ic_m_cancel", if (failed.isEmpty()) "✓" else "✗", 18, if (failed.isEmpty()) GREEN else RED)
+            val okApp = failed.isEmpty() && !leaked
+            head.addView(iconView(if (okApp) "ic_m_check_circle" else "ic_m_cancel", if (okApp) "✓" else "✗", 18, if (okApp) GREEN else RED)
                 .apply { (layoutParams as LinearLayout.LayoutParams).rightMargin = dp(8) })
             head.addView(TextView(this).apply { text = labels[pkg] ?: pkg; textSize = 14f; setTextColor(WHITE); setTypeface(typeface, Typeface.BOLD) },
                 LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
@@ -909,10 +978,11 @@ class MainActivity : Activity() {
                 })
                 for ((key, a) in fields.entries.take(20)) {
                     val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(26), dp(3), 0, dp(3)) }
-                    row.addView(TextView(this).apply { text = "✓"; textSize = 12f; setTextColor(GREEN); setPadding(0, 0, dp(8), 0) })
+                    val leak = key.startsWith("!")
+                    row.addView(TextView(this).apply { text = if (leak) "✗" else "✓"; textSize = 12f; setTextColor(if (leak) RED else GREEN); setPadding(0, 0, dp(8), 0) })
                     val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
                     col.addView(TextView(this).apply {
-                        text = fieldLabel(key) + (if (a.n > 1) "  ×${a.n}" else ""); textSize = 12f; setTextColor(WHITE); maxLines = 1
+                        text = fieldLabel(key.removePrefix("!")) + (if (leak) T(" · 真实值泄露", " · real value leaked") else "") + (if (a.n > 1) "  ×${a.n}" else ""); textSize = 12f; setTextColor(if (leak) RED else WHITE); maxLines = 1
                         ellipsize = android.text.TextUtils.TruncateAt.END
                     })
                     col.addView(TextView(this).apply {
@@ -995,6 +1065,7 @@ class MainActivity : Activity() {
         super.onResume()
         if (currentTab == TAB_SETTINGS) startBoard()
         pollChip()
+        renderAppsList()
     }
 
     override fun onPause() {
@@ -1578,12 +1649,15 @@ class MainActivity : Activity() {
     private fun refreshConfigBtn() {
         val pkg = editingApp
         if (pkg == null) {
-            configBtn.text = T("配置：默认", "Profile: Default")
+            editRow.visibility = View.GONE
             resetOverrideBtn.visibility = View.GONE
         } else {
             val label = appLabelMap()[pkg]
-            configBtn.text = T("配置：${label ?: pkg}", "Profile: ${label ?: pkg}")
-            resetOverrideBtn.visibility = View.VISIBLE
+            val ap = Profiles.get(this, pkg)
+            val pn = ap?.list?.firstOrNull { it.id == ap.active }?.name
+            configBtn.text = T("正在编辑 ${label ?: pkg}", "Editing ${label ?: pkg}") + (if (pn != null) " · $pn" else "") + T(" · 完成 ✓", " · Done ✓")
+            editRow.visibility = View.VISIBLE
+            resetOverrideBtn.visibility = View.GONE
         }
     }
 
@@ -2194,14 +2268,14 @@ class MainActivity : Activity() {
             onDone = { set ->
                 val before = HashSet(targets)
                 targets.clear(); targets.addAll(set)
-                refreshTargetBtn()
+                refreshTargetBtn(); renderAppsList()
                 // Mirage owns app scope: ticked apps go into its LSPosed scope, unticked ones come out (only those Mirage added)
                 val add = set - before; val drop = before - set - Profiles.apps(this)
                 if (add.isNotEmpty() || drop.isNotEmpty()) Thread {
-                    var ok = true
-                    for (p in add) ok = AutoScope.ensure(applicationContext, p).ok && ok
-                    for (p in drop) AutoScope.release(applicationContext, p)
-                    runOnUiThread { if (!ok) toast(T("作用域未更新：需要 root", "Scope not updated: needs root")) }
+                    var err = ""
+                    for (p in add) AutoScope.ensure(applicationContext, p).let { if (!it.ok) err = it.error }
+                    for (p in drop) AutoScope.release(applicationContext, p).let { if (!it.ok) err = it.error }
+                    runOnUiThread { if (err.isNotEmpty()) toast(if (err == "root") T("作用域未更新：需要 root", "Scope not updated: needs root") else T("作用域未更新：$err", "Scope not updated: $err")) }
                 }.start()
                 toast(T("已选择 ${targets.size} 个应用，点「保存并应用」", "${targets.size} apps picked · tap Save"))
             },
