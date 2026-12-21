@@ -30,7 +30,10 @@ data class ModelPreset(
 
     fun toMap(): Map<String, String> = mapOf(
         "device_name" to deviceName,
-        "user_agent" to userAgent,
+        // Android models: a real Chrome UA naming this model, so the field is never left blank
+        "user_agent" to userAgent.ifEmpty {
+            if (model.isEmpty()) "" else Gen.androidUserAgent(release.ifEmpty { Gen.releaseOf(fingerprint) }, model)
+        },
         "brand" to brand,
         "manufacturer" to manufacturer,
         "model" to model,

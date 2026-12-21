@@ -74,4 +74,13 @@ class SystemWideTest {
         }
         assertTrue(SpoofSchema.fields.any { it.key == "eid" && it.group == SpoofSchema.G_SIM2 })
     }
+
+    @Test fun androidModelGetsUserAgent() {
+        val p = ModelPreset(name = "Pixel 10 Pro", brand = "google", manufacturer = "Google", model = "Pixel 10 Pro",
+            device = "blazer", product = "blazer", board = "", hardware = "", display = "", buildId = "BD1A",
+            bootloader = "", fingerprint = "google/blazer/blazer:16/BD1A/1:user/release-keys")
+        val ua = p.toMap()["user_agent"]!!
+        assertTrue(ua, ua.contains("Android 16; Pixel 10 Pro)"))
+        assertTrue(ua.startsWith("Mozilla/5.0 (Linux;"))
+    }
 }
