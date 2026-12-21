@@ -37,6 +37,12 @@ class MainActivity : Activity() {
     private val rows = LinkedHashMap<String, Row>()
     private val targets = LinkedHashSet<String>()
     private lateinit var modelInfo: TextView
+    private lateinit var brandBox: FrameLayout
+    private lateinit var headMeta: TextView
+    private lateinit var imeiView: TextView
+    private var imeiShown = false
+    private lateinit var appsTitle: TextView
+    private lateinit var appsEmpty: TextView
     private lateinit var targetBtn: Button
     private lateinit var configBtn: Button
     private lateinit var resetOverrideBtn: Button
@@ -55,14 +61,24 @@ class MainActivity : Activity() {
 
     companion object {
         private val BG = Color.parseColor("#0F1115")
-        private val CARD = Color.parseColor("#1A1D24")
-        private val BORDER = Color.parseColor("#2C3240")
-        private val INPUT_BG = Color.parseColor("#12151B")
-        private val ACCENT = Color.parseColor("#4F8CFF")
-        private val ACCENT_LIGHT = Color.parseColor("#8FB4FF")
-        private val WHITE = Color.parseColor("#F2F5FA")
-        private val MUTED = Color.parseColor("#8A93A6")
-        private val BTN_BG = Color.parseColor("#2A3140")
+        // Material 3 tokens (DESIGN-SPEC, dark)
+        private val CARD = Color.parseColor("#171A21")
+        private val BORDER = Color.parseColor("#384052")
+        private val INPUT_BG = Color.parseColor("#13161C")
+        private val ACCENT = Color.parseColor("#7C4DFF")
+        private val ACCENT_LIGHT = Color.parseColor("#B9A6FF")
+        private val WHITE = Color.parseColor("#F0F3F9")
+        private val MUTED = Color.parseColor("#98A2B5")
+        private val BTN_BG = Color.parseColor("#1E232D")
+        private val CYAN = Color.parseColor("#00E5FF")
+        private val PRIMARY_CONT = Color.parseColor("#2C2150")
+        private val OK_CONT = Color.parseColor("#132F21")
+        private val ON_OK = Color.parseColor("#9BF0BC")
+        private val WARN_CONT = Color.parseColor("#33250C")
+        private val ON_WARN = Color.parseColor("#FFD98A")
+        private val BAD_CONT = Color.parseColor("#38151A")
+        private val ON_BAD = Color.parseColor("#FFB3BB")
+        private val SUBTLE = Color.parseColor("#242A36")
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -109,7 +125,7 @@ class MainActivity : Activity() {
             isAllCaps = false
             textSize = 14f
             setTextColor(WHITE)
-            background = rounded(if (primary) ACCENT else BTN_BG, 10)
+            background = rounded(if (primary) ACCENT else BTN_BG, 24)
             stateListAnimator = null
             setOnClickListener { onClick() }
         }
@@ -121,7 +137,7 @@ class MainActivity : Activity() {
         setHintTextColor(MUTED)
         isSingleLine = true
         inputType = InputType.TYPE_CLASS_TEXT
-        background = rounded(INPUT_BG, 8, BORDER)
+        background = rounded(INPUT_BG, 12, SUBTLE)
         setPadding(dp(10), dp(8), dp(10), dp(8))
     }
 
@@ -129,11 +145,11 @@ class MainActivity : Activity() {
     private fun makeCard(title: String? = null): LinearLayout {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(10), dp(12), dp(10))
-            background = rounded(CARD, 12, BORDER)
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            background = rounded(CARD, 24)
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(8) }
+            ).apply { bottomMargin = dp(12) }
         }
         if (title != null) {
             card.addView(TextView(this).apply {
@@ -155,10 +171,10 @@ class MainActivity : Activity() {
         val card = makeCard(null)
         var open = startOpen
         val chevron = TextView(this).apply {
-            textSize = 13f; setTextColor(MUTED)
+            textSize = 16f; setTextColor(MUTED)
         }
         val titleTv = TextView(this).apply {
-            text = title; textSize = 13f; setTextColor(ACCENT_LIGHT); setTypeface(typeface, Typeface.BOLD)
+            text = title; textSize = 15f; setTextColor(WHITE); setTypeface(typeface, Typeface.BOLD)
         }
         val summaryTv = TextView(this).apply {
             textSize = 12f; setTextColor(MUTED); setPadding(0, dp(2), 0, 0)
@@ -232,6 +248,121 @@ class MainActivity : Activity() {
         setPadding(dp(10), dp(6), dp(10), dp(6))
     }
 
+    // ------------------------------------------------------------------ design kit: app icons, brand logos, text helpers
+
+    private val iconCache = android.util.LruCache<String, android.graphics.Bitmap>(200)
+    private val iconPool = java.util.concurrent.Executors.newFixedThreadPool(2)
+
+    /** Full-bleed bitmap of an icon: adaptive icons keep their whole background layer, like the launcher shows them. */
+    private fun iconBitmap(d: android.graphics.drawable.Drawable, px: Int): android.graphics.Bitmap {
+        val b = android.graphics.Bitmap.createBitmap(px, px, android.graphics.Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(b)
+        if (d is android.graphics.drawable.AdaptiveIconDrawable) {
+            val o = px / 4
+            d.background?.let { it.setBounds(-o, -o, px + o, px + o); it.draw(c) }
+            d.foreground?.let { it.setBounds(-o, -o, px + o, px + o); it.draw(c) }
+        } else { d.setBounds(0, 0, px, px); d.draw(c) }
+        return b
+    }
+
+    /** The app's real icon from Android (PackageManager), Mirage's rounded square, loaded off the main thread and cached. */
+    private fun appIcon(pkg: String, sizeDp: Int): android.widget.ImageView {
+        val r = if (sizeDp <= 28) 7 else 14
+        val iv = android.widget.ImageView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp))
+            scaleType = android.widget.ImageView.ScaleType.FIT_XY
+            background = rounded(BTN_BG, r)
+            clipToOutline = true
+            outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: android.graphics.Outline) {
+                    outline.setRoundRect(0, 0, view.width, view.height, dp(r).toFloat())
+                }
+            }
+            contentDescription = pkg
+        }
+        val key = try { "$pkg:" + packageManager.getPackageInfo(pkg, 0).longVersionCode } catch (_: Throwable) { "$pkg:-" }
+        iconCache.get(key)?.let { iv.setImageBitmap(it); return iv }
+        iv.tag = key
+        iconPool.execute {
+            val bmp = try {
+                val li = packageManager.getLaunchIntentForPackage(pkg)
+                iconBitmap(if (li != null) packageManager.getActivityIcon(li) else packageManager.getApplicationIcon(pkg), 192)
+            } catch (_: Throwable) { null }
+            runOnUiThread {
+                if (iv.tag != key) return@runOnUiThread
+                if (bmp != null) { iconCache.put(key, bmp); iv.setImageBitmap(bmp) }
+                else { iv.setImageResource(android.R.drawable.sym_def_app_icon); iv.alpha = 0.45f }
+            }
+        }
+        return iv
+    }
+
+    private fun appLabel(pkg: String): String = try { packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString() } catch (_: Throwable) { pkg }
+
+    private val WORDMARK = mapOf("coolpad" to "Coolpad", "hmd" to "HMD", "infinix" to "Infinix", "nothing" to "NOTHING", "poco" to "POCO",
+        "realme" to "realme", "redmi" to "Redmi", "tcl" to "TCL", "zte" to "ZTE", "gionee" to "GIONEE", "nubia" to "nubia")
+
+    /** The phone maker's logo on its brand color (Apple on black, Google's 4-color G on white); a wordmark when no logo file. */
+    private fun brandTile(brand: String, sizeDp: Int): View {
+        val slug = Logos.slug(brand)
+        val bg = when (slug) { "apple" -> Color.BLACK; "google" -> Color.WHITE; else -> Logos.color(brand) ?: BTN_BG }
+        val frame = FrameLayout(this).apply {
+            background = rounded(bg, (sizeDp * 0.29f).toInt())
+            layoutParams = LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp))
+            contentDescription = displayBrand(brand)
+        }
+        val gid = if (slug == "google") resources.getIdentifier("logo_google_color", "drawable", packageName) else 0
+        val rid = if (gid != 0) gid else Logos.res(this, brand)
+        if (rid != 0) {
+            val m = (dp(sizeDp) * 0.22f).toInt()
+            frame.addView(android.widget.ImageView(this).apply { setImageResource(rid); if (gid == 0) setColorFilter(Color.WHITE) },
+                FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT).apply { setMargins(m, m, m, m) })
+        } else {
+            val word = slug?.let { WORDMARK[it] } ?: displayBrand(brand).take(1).ifEmpty { "?" }
+            frame.addView(TextView(this).apply {
+                text = word; setTextColor(if (bg == Color.WHITE) Color.BLACK else Color.WHITE); setTypeface(typeface, Typeface.BOLD)
+                gravity = Gravity.CENTER; maxLines = 1
+                textSize = if (word.length <= 2) sizeDp * 0.42f else (sizeDp * 0.95f / word.length).coerceIn(7f, sizeDp * 0.3f)
+            }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        }
+        return frame
+    }
+
+    /** Display-only brand casing; stored values never change. */
+    private fun displayBrand(b: String): String {
+        val t = b.trim()
+        return when (t.lowercase()) {
+            "oneplus" -> "OnePlus"; "lge", "lg" -> "LG"; "htc" -> "HTC"; "zte" -> "ZTE"; "tcl" -> "TCL"; "asus" -> "ASUS"
+            "hmd" -> "HMD"; "poco" -> "POCO"; "vivo" -> "vivo"; "realme" -> "realme"; "iphone", "apple" -> "Apple"
+            else -> t.replaceFirstChar { it.uppercase() }
+        }
+    }
+
+    private fun deviceTitle(brand: String, model: String): String {
+        val b = displayBrand(brand); val m = model.trim()
+        return when { m.isEmpty() -> b; b.isEmpty() || m.lowercase().startsWith(b.lowercase()) -> m; else -> "$b $m" }
+    }
+
+    private fun plural(n: Int, zh: String, one: String, many: String): String = T("$n $zh", "$n " + if (n == 1) one else many)
+
+    private fun flag(iso: String?): String {
+        val c = iso?.trim()?.uppercase() ?: return ""
+        if (c.length != 2 || !c.all { it in 'A'..'Z' }) return ""
+        return String(Character.toChars(0x1F1E6 + (c[0] - 'A'))) + String(Character.toChars(0x1F1E6 + (c[1] - 'A')))
+    }
+
+    private fun chip(text: String, fg: Int, bg: Int): TextView = TextView(this).apply {
+        this.text = text; textSize = 11f; setTextColor(fg); background = rounded(bg, 12)
+        setPadding(dp(10), dp(4), dp(10), dp(4))
+        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(6) }
+    }
+
+    private fun mSwitch(on: Boolean, desc: String): android.widget.Switch = android.widget.Switch(this).apply {
+        isChecked = on; contentDescription = desc
+        thumbTintList = ColorStateList(arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()), intArrayOf(Color.WHITE, MUTED))
+        trackTintList = ColorStateList(arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()), intArrayOf(ACCENT, BORDER))
+    }
+
     // ------------------------------------------------------------------ shell: header, tab pages, bottom bar
 
     private val TAB_DEVICE = 0
@@ -283,6 +414,11 @@ class MainActivity : Activity() {
             setOnClickListener { goHome() }
         }
         top.addView(backBtn)
+        logoView = android.widget.ImageView(this).apply {
+            val id = resources.getIdentifier("ic_launcher", "drawable", packageName)
+            if (id != 0) setImageResource(id)
+        }
+        top.addView(logoView, LinearLayout.LayoutParams(dp(32), dp(32)).apply { rightMargin = dp(10) })
         titleView = TextView(this).apply {
             text = "Mirage"; textSize = 21f; setTextColor(WHITE); setTypeface(typeface, Typeface.BOLD)
             maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
@@ -300,6 +436,10 @@ class MainActivity : Activity() {
             }
         }
         top.addView(statusChip, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(8) })
+        statusChip.visibility = View.GONE
+        // profile page: the live switch sits in the top bar
+        headLive = mSwitch(false, "Live")
+        top.addView(headLive, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(4) })
         val langLabel = when (L10n.mode(this)) { "en" -> "EN"; "zh" -> "中文"; else -> T("自动", "Auto") }
         langBtn = smallButton(langLabel) { showLanguageDialog() }
         top.addView(langBtn, LinearLayout.LayoutParams(
@@ -323,25 +463,38 @@ class MainActivity : Activity() {
         }
 
         // ---- Device: quick actions + model, hardware, identifiers ----
-        val quick = makeCard(null)
-        modelInfo = TextView(this).apply {
-            textSize = 13f; setTextColor(WHITE); setPadding(0, 0, 0, dp(8))
+        // identity header: brand logo, device, carrier, IMEI, quick actions, then the profile's apps
+        val quick = makeCard(null).apply { setPadding(dp(20), dp(20), dp(20), dp(16)) }
+        val idRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        brandBox = FrameLayout(this)
+        idRow.addView(brandBox, LinearLayout.LayoutParams(dp(52), dp(52)).apply { rightMargin = dp(14) })
+        val idCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        modelInfo = TextView(this).apply { textSize = 18f; setTextColor(WHITE); setTypeface(typeface, Typeface.BOLD); maxLines = 2 }
+        idCol.addView(modelInfo)
+        headMeta = TextView(this).apply { textSize = 12f; setTextColor(MUTED); setPadding(0, dp(2), 0, 0) }
+        idCol.addView(headMeta)
+        imeiView = TextView(this).apply {
+            textSize = 12f; setTextColor(MUTED); typeface = Typeface.MONOSPACE; setPadding(0, dp(4), 0, 0)
+            setOnClickListener { imeiShown = !imeiShown; refreshHeader() }
         }
-        quick.addView(modelInfo)
-        val qRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val qp = { LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(6) } }
-        qRow.addView(smallButton(T("选择机型", "Pick model")) { showModelDialog() }, qp())
-        qRow.addView(smallButton(T("随机", "Random")) {
+        idCol.addView(imeiView)
+        idRow.addView(idCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        quick.addView(idRow)
+        val qp = { LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(8) } }
+        val qRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(14), 0, 0) }
+        qRow.addView(makeButton(T("选择机型", "Pick model")) { showModelDialog() }, qp())
+        qRow.addView(makeButton(T("随机", "Random")) {
             randomAll()
             saveAll(T("已随机全部并保存", "Randomized and saved"))
-        }, qp())
-        qRow.addView(smallButton(T("国家", "Country")) { showCarrierDialog(0) }, qp())
-        qRow.addView(smallButton(T("全关", "All off")) {
-            for (r in rows.values) r.check.isChecked = false
-            refreshHeader()
-            toast(T("已全部关闭，记得保存", "All off; tap Save"))
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         quick.addView(qRow)
+        val qRow2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(8), 0, 0) }
+        qRow2.addView(makeButton(T("国家", "Country")) { showCarrierDialog(0) }, qp())
+        qRow2.addView(makeButton(T("全关", "All off")) {
+            for (r in rows.values) r.check.isChecked = false
+            saveAll(T("已全部关闭", "All off")); refreshHeader()
+        }.apply { background = rounded(Color.TRANSPARENT, 24, BORDER) }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        quick.addView(qRow2)
         val pRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(6), 0, 0) }
         editRow = pRow.apply { visibility = View.GONE }
         configBtn = smallButton(T("配置：默认", "Profile: Default")) { switchTo(null); selectTab(TAB_DEVICE) }
@@ -349,12 +502,28 @@ class MainActivity : Activity() {
         resetOverrideBtn = smallButton(T("跟随默认", "Use default")) { confirmResetOverride() }.apply { visibility = View.GONE }
         pRow.addView(resetOverrideBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(6) })
         quick.addView(pRow)
-        liveBar = makeCard(null).apply { visibility = View.GONE }
+        quick.addView(View(this).apply { setBackgroundColor(SUBTLE) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)).apply { topMargin = dp(14); bottomMargin = dp(12) })
+        val appsHead = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        appsTitle = TextView(this).apply { textSize = 14f; setTextColor(WHITE); setTypeface(typeface, Typeface.BOLD) }
+        appsHead.addView(appsTitle, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        appsHead.addView(TextView(this).apply {
+            text = T("选择", "Choose"); textSize = 14f; setTextColor(ACCENT_LIGHT); setTypeface(typeface, Typeface.BOLD)
+            setPadding(dp(12), dp(8), dp(4), dp(8)); setOnClickListener { showTargetsDialog() }
+        })
+        quick.addView(appsHead)
+        appsList = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(8), 0, 0) }
+        quick.addView(android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(appsList) })
+        appsEmpty = TextView(this).apply {
+            text = T("还没有应用：加进来的应用在这个配置里有自己的数据和身份", "No apps yet - apps you add get their own data and IDs in this profile")
+            textSize = 12f; setTextColor(MUTED); setPadding(0, dp(8), 0, 0)
+        }
+        quick.addView(appsEmpty)
+        liveBar = makeCard(null).apply { visibility = View.GONE; background = rounded(WARN_CONT, 24) }
         liveBar.addView(TextView(this).apply {
             text = T("此配置未启用。这里的修改只保存到它自己。", "This profile isn't live. Changes here save to it only.")
-            textSize = 12f; setTextColor(MUTED); setPadding(0, 0, 0, dp(8))
+            textSize = 13f; setTextColor(ON_WARN); setPadding(0, 0, 0, dp(10))
         })
-        liveBar.addView(smallButton(T("启用此配置", "Make live")) { viewingPhone?.let { n -> goHome(); activatePhone(n) } })
+        liveBar.addView(makeButton(T("启用此配置", "Make live"), primary = true) { viewingPhone?.let { n -> leaveProfile(); activatePhone(n); openPhone(n) } })
         page(TAB_DEVICE).addView(liveBar)
         page(TAB_DEVICE).addView(quick)
 
@@ -441,14 +610,7 @@ class MainActivity : Activity() {
         targetBtn = smallButton(T("选择", "Choose")) { showTargetsDialog() }
         scRow.addView(targetBtn)
         scopeCard.addView(scRow)
-        page(TAB_DEVICE).addView(TextView(this).apply {
-            text = T("应用", "Apps"); textSize = 12f; setTextColor(ACCENT_LIGHT)
-            setTypeface(typeface, Typeface.BOLD); setPadding(dp(4), dp(14), 0, dp(6))
-        })
-        page(TAB_DEVICE).addView(scopeCard)
-
-        appsList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        page(TAB_DEVICE).addView(appsList)
+        // apps live in the identity header now (scopeCard kept only for its hint text)
         renderAppsList()
 
         // ---- Settings: live status board ----
@@ -533,14 +695,32 @@ class MainActivity : Activity() {
         if (::titleView.isInitialized) {
             val home = i == TAB_APPS
             backBtn.visibility = if (home) View.GONE else View.VISIBLE
-            statusChip.visibility = if (home) View.VISIBLE else View.GONE
+            statusChip.visibility = View.GONE
+            logoView.visibility = if (home) View.VISIBLE else View.GONE
+            val prof = i == TAB_DEVICE && editingApp == null
+            headLive.visibility = if (prof) View.VISIBLE else View.GONE
+            if (prof) {
+                val n = viewingPhone ?: phoneRoot().optString("active", T("默认", "Default"))
+                headLive.setOnCheckedChangeListener(null)
+                headLive.isChecked = viewingPhone == null && prefs.getBoolean(MASTER_KEY, true)
+                headLive.contentDescription = "Live: $n"
+                headLive.setOnCheckedChangeListener { _, c ->
+                    if (c) {
+                        val vp = viewingPhone
+                        if (vp != null) { leaveProfile(); activatePhone(vp); openPhone(vp) } else activatePhone(n)
+                    } else if (viewingPhone == null) {
+                        prefs.edit().putBoolean(MASTER_KEY, false).commit()
+                        saveAll(T("Mirage 已关闭：设置都保留", "Mirage off: settings kept")); renderChip()
+                    }
+                }
+            }
             langBtn.visibility = if (home) View.VISIBLE else View.GONE
             gearBtn.visibility = if (home) View.VISIBLE else View.GONE
             titleView.text = when {
                 home -> "Mirage"
                 i == TAB_SETTINGS -> T("设置", "Settings")
                 editingApp != null -> appLabelMap()[editingApp!!] ?: editingApp!!
-                else -> (viewingPhone ?: phoneRoot().optString("active", T("默认", "Default"))) + if (viewingPhone == null) T(" · 使用中", " · live") else ""
+                else -> (viewingPhone ?: phoneRoot().optString("active", T("默认", "Default"))) + if (viewingPhone == null && prefs.getBoolean(MASTER_KEY, true)) T(" · 使用中", " · live") else ""
             }
             liveBar.visibility = if (i == TAB_DEVICE && viewingPhone != null) View.VISIBLE else View.GONE
             pageScrolls.getOrNull(i)?.scrollTo(0, 0)
@@ -740,19 +920,26 @@ class MainActivity : Activity() {
     }
 
     private fun phoneMenu(n: String) {
-        val active = phoneRoot().optString("active", T("默认", "Default"))
-        val acts = if (n == active) arrayOf(T("编辑身份", "Edit identity"), T("重命名", "Rename"), T("复制", "Duplicate"))
-        else arrayOf(T("启用", "Make live"), T("重命名", "Rename"), T("复制", "Duplicate"), T("删除", "Delete"))
-        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle(n).setItems(acts) { _, i ->
+        val r0 = phoneRoot()
+        val active = r0.optString("active", T("默认", "Default"))
+        val last = (r0.optJSONObject("list")?.length() ?: 1) <= 1
+        val acts = ArrayList<String>()
+        if (n != active || !prefs.getBoolean(MASTER_KEY, true)) acts.add(T("启用", "Make live"))
+        acts.add(T("编辑身份", "Edit identity")); acts.add(T("重命名", "Rename")); acts.add(T("复制", "Duplicate"))
+        acts.add(if (last) T("重置", "Reset") else T("删除", "Delete"))
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle(n).setItems(acts.toTypedArray()) { _, i ->
             val a = acts[i]
             val cur = phoneRoot(); val l = cur.optJSONObject("list") ?: JSONObject()
             when (a) {
                 T("编辑身份", "Edit identity") -> openPhone(n)
                 T("启用", "Make live") -> activatePhone(n)
-                T("删除", "Delete") -> AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                    .setTitle(T("删除 $n？", "Delete $n?")).setMessage(T("应用的配置数据保留在各应用的配置里。", "Its apps' sandboxed data stays under each app's profiles."))
-                    .setPositiveButton(T("删除", "Delete")) { _, _ -> l.remove(n); prefs.edit().putString("phone_profiles", cur.put("list", l).toString()).commit(); refreshPhones() }
-                    .setNegativeButton(T("取消", "Cancel"), null).show()
+                T("重置", "Reset") -> AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                    .setTitle(T("重置 $n？", "Reset $n?")).setMessage(T("最后一个配置不能删除：它会换成新的随机身份。", "The last profile can't be deleted: it gets a new random identity."))
+                    .setPositiveButton(T("重置", "Reset")) { _, _ ->
+                        if (n != active) usePhone(n)
+                        editingApp = null; loadSaved(); randomAll(); saveAll(T("已重置 $n", "$n reset")); refreshHeader(); refreshPhones()
+                    }.setNegativeButton(T("取消", "Cancel"), null).show()
+                T("删除", "Delete") -> confirmDeletePhone(n)
                 else -> {
                     val dup = a == T("复制", "Duplicate")
                     val et = makeInput(n).apply { setText(if (dup) "$n-copy" else n) }
@@ -760,11 +947,14 @@ class MainActivity : Activity() {
                         .setPositiveButton("OK") { _, _ ->
                             val nn = et.text.toString().trim().take(40)
                             if (nn.isNotEmpty() && !l.has(nn)) {
-                                val src = l.optJSONObject(n) ?: JSONObject()
+                                if (n == active) storePhone(cur, n)
+                                val l2 = phoneRoot().optJSONObject("list") ?: l
+                                val src = l2.optJSONObject(n) ?: JSONObject()
                                 // a copy gets its own app data (made when it goes live), never the original's
-                                l.put(nn, if (dup) JSONObject(src.toString()).apply { remove("_apps") } else src)
-                                if (!dup) { l.remove(n); if (cur.optString("active") == n) cur.put("active", nn) }
-                                prefs.edit().putString("phone_profiles", cur.put("list", l).toString()).commit()
+                                l2.put(nn, if (dup) JSONObject(src.toString()).apply { remove("_apps") } else src)
+                                val c2 = phoneRoot()
+                                if (!dup) { l2.remove(n); if (c2.optString("active") == n) c2.put("active", nn) }
+                                prefs.edit().putString("phone_profiles", c2.put("list", l2).toString()).commit()
                                 refreshPhones()
                             }
                         }.setNegativeButton(T("取消", "Cancel"), null).show()
@@ -773,9 +963,73 @@ class MainActivity : Activity() {
         }.show()
     }
 
+    /** Delete a phone profile; the live one hands over to another profile or turns Mirage off first. */
+    private fun confirmDeletePhone(n: String) {
+        val r = phoneRoot(); val active = r.optString("active", T("默认", "Default"))
+        val list = r.optJSONObject("list") ?: JSONObject()
+        val others = list.keys().asSequence().toList().filter { it != n }.sorted()
+        val f = list.optJSONObject(n)
+        val appN = f?.optJSONArray("_targets")?.length() ?: 0
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), 0) }
+        box.addView(TextView(this).apply {
+            text = T("会删除它的身份和应用列表（${appN} 个应用）。", "Its identity and its app list go (" + plural(appN, "个应用", "app", "apps") + ").")
+            setTextColor(WHITE); textSize = 14f
+        })
+        val wipe = CheckBox(this).apply { text = T("同时删除它的应用沙盒数据", "Also delete its apps' sandboxed data"); setTextColor(WHITE); isChecked = false }
+        box.addView(wipe)
+        val isLive = n == active
+        val group = android.widget.RadioGroup(this)
+        if (isLive) {
+            box.addView(TextView(this).apply { text = T("它正在使用，删除后：", "It's live. After deleting:"); setTextColor(MUTED); textSize = 13f; setPadding(0, dp(10), 0, dp(4)) })
+            for ((i, o) in others.withIndex()) group.addView(android.widget.RadioButton(this).apply {
+                id = 1000 + i; text = T("启用 $o", "Make $o live"); setTextColor(WHITE)
+            })
+            group.addView(android.widget.RadioButton(this).apply { id = 999; text = T("关闭 Mirage", "Turn Mirage off"); setTextColor(WHITE) })
+            group.check(if (others.isNotEmpty()) 1000 else 999)
+            box.addView(group)
+        }
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle(T("删除 $n？", "Delete $n?")).setView(box)
+            .setPositiveButton(T("删除", "Delete")) { _, _ ->
+                val apps = f?.optJSONObject("_apps")
+                if (isLive) {
+                    val pick = group.checkedRadioButtonId
+                    if (pick >= 1000 && pick - 1000 < others.size) activatePhone(others[pick - 1000])
+                    else {
+                        val next = others.firstOrNull()
+                        prefs.edit().putBoolean(MASTER_KEY, false).commit()
+                        if (next != null) usePhone(next)
+                        saveAll(null); renderChip()
+                    }
+                }
+                val c = phoneRoot(); val l = c.optJSONObject("list") ?: JSONObject()
+                l.remove(n); prefs.edit().putString("phone_profiles", c.put("list", l).toString()).commit()
+                if (wipe.isChecked && apps != null) {
+                    // only parked sandboxes no other profile uses; never the app's live data or Main
+                    val used = HashSet<String>()
+                    for (k in l.keys().asSequence().toList()) l.optJSONObject(k)?.optJSONObject("_apps")?.let { o -> for (p in o.keys().asSequence().toList()) used.add(p + "/" + o.optString(p)) }
+                    val app = applicationContext
+                    val jobs = apps.keys().asSequence().toList().map { it to apps.optString(it) }
+                        .filter { (p, id) -> id != "p0" && "$p/$id" !in used && Profiles.safe(p, id) }
+                    Thread {
+                        for ((p, id) in jobs) {
+                            val ap = Profiles.get(app, p) ?: continue
+                            if (ap.active == id) continue
+                            if (RootProps.runSu(Profiles.deleteScript(p, id))?.contains("MIRAGE_OK") == true) {
+                                Profiles.put(app, p, ap.copy(list = ap.list.filter { it.id != id }))
+                                Profiles.putFields(app, p, id, null)
+                            }
+                        }
+                        runOnUiThread { renderAppsList() }
+                    }.start()
+                }
+                toast(T("已删除 $n", "Deleted $n")); refreshPhones()
+            }.setNegativeButton(T("取消", "Cancel"), null).show()
+    }
+
     private lateinit var phoneList: LinearLayout
 
-    /** The Profiles list: one row per phone profile, one live at a time. */
+    /** Home: status hero, then one card per phone profile (one live at a time). */
     private fun refreshPhones() {
         if (::phoneBtn.isInitialized) phoneBtn.text = phoneLabel()
         if (!::phoneList.isInitialized) return
@@ -785,35 +1039,80 @@ class MainActivity : Activity() {
         val list = phoneRoot().optJSONObject("list") ?: JSONObject()
         val names = list.keys().asSequence().toList().sortedBy { (if (it == active) "0" else "1") + it.lowercase() }
         val on = prefs.getBoolean(MASTER_KEY, true)
-        val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(4), dp(4), 0, dp(6)) }
+
+        // ---- hero status card
+        val lsp = RemotePrefs.service != null
+        val (state, sc, sbg) = when {
+            !on -> Triple(T("Mirage 已关闭", "Mirage Off"), MUTED, CARD)
+            lsp && lastStatus == null -> Triple(T("需要重启", "Reboot needed"), ON_WARN, WARN_CONT)
+            lsp -> Triple(T("Mirage 运行中", "Mirage Active"), ON_OK, OK_CONT)
+            else -> Triple(T("LSPosed 未连接", "LSPosed not connected"), ON_BAD, BAD_CONT)
+        }
+        val hero = makeCard(null).apply { background = rounded(sbg, 24); setPadding(dp(20), dp(18), dp(20), dp(14)) }
+        val hRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val hCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        hCol.addView(TextView(this).apply { text = state; textSize = 18f; setTextColor(sc); setTypeface(typeface, Typeface.BOLD) })
+        hCol.addView(TextView(this).apply { text = T("当前：$active", "Live: $active"); textSize = 13f; setTextColor(if (on) sc else MUTED); setPadding(0, dp(2), 0, 0) })
+        hRow.addView(hCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        hRow.addView(mSwitch(on, T("Mirage 开关", "Mirage on/off")).apply {
+            setOnCheckedChangeListener { _, c ->
+                prefs.edit().putBoolean(MASTER_KEY, c).commit()
+                saveAll(if (c) T("Mirage 已开启", "Mirage on") else T("Mirage 已关闭：设置都保留，重开应用后生效", "Mirage off: settings kept, reopen apps to see real values"))
+                ui.post { refreshPhones() }
+            }
+        })
+        hero.addView(hRow)
+        val chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(12), 0, 0) }
+        val sw = prefs.getBoolean(SpoofSchema.SYSTEM_KEY, false)
+        chips.addView(chip("LSPosed " + if (lsp) "✓" else "✗", if (lsp) ON_OK else ON_BAD, if (lsp) OK_CONT else BAD_CONT))
+        chips.addView(chip("Root " + when (rootState) { true -> "✓"; false -> "✗"; else -> "…" }, if (rootState == false) ON_BAD else ON_OK, if (rootState == false) BAD_CONT else OK_CONT))
+        chips.addView(chip(T("全局 ", "System-wide ") + if (sw) T("开", "on") else T("关", "off"), if (sw) ON_OK else MUTED, if (sw) OK_CONT else BTN_BG))
+        hero.addView(android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(chips) })
+        hero.addView(TextView(this).apply {
+            text = T("使用说明", "How it works"); textSize = 13f; setTextColor(ACCENT_LIGHT); setPadding(0, dp(10), dp(8), dp(4))
+            setOnClickListener { showHelp() }
+        })
+        phoneList.addView(hero)
+
+        // ---- header
+        val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(4), dp(8), 0, dp(10)) }
         head.addView(TextView(this).apply {
-            text = T("配置 · ${names.size}", "Profiles · ${names.size}"); textSize = 12f; setTextColor(ACCENT_LIGHT); setTypeface(typeface, Typeface.BOLD)
+            text = T("配置 · ${names.size}", "Profiles · ${names.size}"); textSize = 14f; setTextColor(MUTED); setTypeface(typeface, Typeface.BOLD)
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        head.addView(smallButton(T("＋ 新建", "+ New")) { newPhone() })
+        head.addView(makeButton(T("新建", "New"), primary = true) { newPhone() }.apply {
+            textSize = 14f; minHeight = dp(40); minimumHeight = dp(40); setPadding(dp(18), dp(6), dp(20), dp(6))
+            setCompoundDrawablesRelativeWithIntrinsicBounds(icon("ic_m_add"), 0, 0, 0); compoundDrawablePadding = dp(6)
+            compoundDrawableTintList = ColorStateList.valueOf(Color.WHITE)
+            contentDescription = T("新建配置", "New profile")
+        })
         phoneList.addView(head)
+
+        // ---- profile cards
         for (n in names) {
             val f = if (n == active) JSONObject(savedDefaultFields() as Map<*, *>).put("_targets", org.json.JSONArray(targets.toList())) else list.optJSONObject(n)
-            val live = n == active && on
-            val card = makeCard(null)
+            val isLive = n == active && on
+            val card = makeCard(null).apply { background = rounded(if (isLive) PRIMARY_CONT else CARD, 24) }
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            val brand = f?.optString("brand").orEmpty()
+            row.addView(brandTile(brand.ifEmpty { "?" }, 44), LinearLayout.LayoutParams(dp(44), dp(44)).apply { rightMargin = dp(12) })
             val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            col.addView(TextView(this).apply { text = n; textSize = 15f; setTextColor(WHITE); setTypeface(typeface, Typeface.BOLD) })
-            val apps = f?.optJSONArray("_targets")?.length() ?: 0
             col.addView(TextView(this).apply {
-                textSize = 12f; setTextColor(if (live) GREEN else MUTED)
+                text = n + if (isLive) T(" · 使用中", " · live") else ""
+                textSize = 16f; setTextColor(WHITE); setTypeface(typeface, Typeface.BOLD); maxLines = 1
+            })
+            col.addView(TextView(this).apply {
+                text = deviceTitle(brand, f?.optString("model").orEmpty()).ifEmpty { T("未设置机型", "No model set") }
+                textSize = 13f; setTextColor(WHITE); maxLines = 1
+            })
+            col.addView(TextView(this).apply {
+                textSize = 12f; setTextColor(MUTED); maxLines = 1
                 text = listOfNotNull(
-                    listOfNotNull(f?.optString("brand"), f?.optString("model")).filter { it.isNotEmpty() }.joinToString(" ").ifEmpty { null },
-                    f?.optString("sim_operator_name")?.ifEmpty { null },
-                    f?.optString("timezone")?.ifEmpty { null },
-                    T("$apps 个应用", "$apps apps")
-                ).joinToString(" · ")
+                    f?.optString("sim_operator_name")?.ifEmpty { null }?.let { (flag(f.optString("sim_country")) + " " + it).trim() },
+                    f?.optString("timezone")?.ifEmpty { null }
+                ).joinToString("  ·  ")
             })
             row.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            row.addView(android.widget.Switch(this).apply {
-                isChecked = live
-                thumbTintList = ColorStateList(arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()), intArrayOf(ACCENT, MUTED))
-                trackTintList = ColorStateList(arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()), intArrayOf(ACCENT_LIGHT, BORDER))
-                contentDescription = T("启用 $n", "Live: $n")
+            row.addView(mSwitch(isLive, "Live: $n").apply {
                 setOnCheckedChangeListener { _, c ->
                     if (c) activatePhone(n)
                     else if (n == active) {
@@ -824,6 +1123,23 @@ class MainActivity : Activity() {
                 }
             })
             card.addView(row)
+            // overlapping app icons + count + more
+            val apps = ArrayList<String>()
+            f?.optJSONArray("_targets")?.let { a -> for (i in 0 until a.length()) a.optString(i).takeIf { isInstalled(it) }?.let { apps.add(it) } }
+            val foot = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(56), dp(8), 0, 0) }
+            for ((i, pkg) in apps.take(5).withIndex()) foot.addView(appIcon(pkg, 24).apply {
+                (layoutParams as LinearLayout.LayoutParams).leftMargin = if (i == 0) 0 else -dp(6)
+            })
+            if (apps.size > 5) foot.addView(TextView(this).apply { text = "+${apps.size - 5}"; textSize = 11f; setTextColor(MUTED); setPadding(dp(6), 0, 0, 0) })
+            foot.addView(TextView(this).apply {
+                text = plural(apps.size, "个应用", "app", "apps"); textSize = 12f; setTextColor(MUTED); setPadding(if (apps.isEmpty()) 0 else dp(8), 0, 0, 0)
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            foot.addView(TextView(this).apply {
+                text = "⋮"; textSize = 20f; setTextColor(MUTED); setPadding(dp(14), 0, dp(6), 0); contentDescription = T("更多", "More")
+                setOnClickListener { phoneMenu(n) }
+            })
+            card.addView(foot)
+            card.contentDescription = n
             card.setOnClickListener { openPhone(n) }
             card.setOnLongClickListener { phoneMenu(n); true }
             phoneList.addView(card)
@@ -861,35 +1177,60 @@ class MainActivity : Activity() {
     }
 
     /** The faked apps (targets, apps with their own profile or sandbox profiles), each opening its page. */
+    /** The profile's apps as a strip of real icons inside the identity header; a dashed + tile adds more. */
     private fun renderAppsList() {
         if (!::appsList.isInitialized) return
         appsList.removeAllViews()
-        val pm = packageManager
-        val pkgs = (targets + Profiles.apps(this) + appBlobs().keys).filter { it != packageName && isInstalled(it) }.toSortedSet()
-        appsList.addView(TextView(this).apply {
-            text = T("伪装的应用 · ${pkgs.size}", "Faked apps · ${pkgs.size}"); textSize = 12f; setTextColor(ACCENT_LIGHT)
-            setTypeface(typeface, Typeface.BOLD); setPadding(dp(4), dp(10), 0, dp(6))
-        })
+        val pkgs = targets.filter { it != packageName && isInstalled(it) }.sortedBy { appLabel(it).lowercase() }
+        if (::appsTitle.isInitialized) appsTitle.text = T("此配置中的应用 · ${pkgs.size}", "Apps in this profile · ${pkgs.size}")
+        if (::appsEmpty.isInitialized) appsEmpty.visibility = if (pkgs.isEmpty()) View.VISIBLE else View.GONE
+        val live = viewingPhone == null && prefs.getBoolean(MASTER_KEY, true)
         for (pkg in pkgs) {
-            val label = try { pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString() } catch (_: Throwable) { pkg }
             val ap = Profiles.get(this, pkg)
-            val card = makeCard(null)
-            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-            try { row.addView(android.widget.ImageView(this).apply { setImageDrawable(pm.getApplicationIcon(pkg)) }, LinearLayout.LayoutParams(dp(36), dp(36)).apply { rightMargin = dp(12) }) } catch (_: Throwable) {}
-            val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            col.addView(TextView(this).apply { text = label; textSize = 14f; setTextColor(WHITE); setTypeface(typeface, Typeface.BOLD) })
-            col.addView(TextView(this).apply {
-                textSize = 12f; setTextColor(MUTED)
-                text = if (ap != null) T("${ap.list.size} 个配置 · 当前 ", "${ap.list.size} profiles · live: ") + (ap.list.firstOrNull { it.id == ap.active }?.name ?: ap.active)
-                else T("默认身份", "Default identity")
-            })
-            row.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            row.addView(TextView(this).apply { text = "›"; textSize = 20f; setTextColor(MUTED) })
-            card.addView(row)
-            card.setOnClickListener { if (viewingPhone != null) toast(T("先启用此配置", "Make this profile live first")) else showProfiles(pkg, label) }
-            card.setOnLongClickListener { if (viewingPhone == null) removeApp(pkg, label) {}; true }
-            appsList.addView(card)
+            val tile = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; contentDescription = "App: " + appLabel(pkg) }
+            val iconBox = FrameLayout(this)
+            iconBox.addView(appIcon(pkg, 52), FrameLayout.LayoutParams(dp(52), dp(52)))
+            if (live && ap != null) iconBox.addView(View(this).apply { background = rounded(GREEN, 7, CARD) },
+                FrameLayout.LayoutParams(dp(14), dp(14), Gravity.TOP or Gravity.END))
+            tile.addView(iconBox, LinearLayout.LayoutParams(dp(56), dp(56)))
+            tile.addView(TextView(this).apply {
+                text = appLabel(pkg); textSize = 11f; setTextColor(WHITE); maxLines = 1; gravity = Gravity.CENTER
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            }, LinearLayout.LayoutParams(dp(60), ViewGroup.LayoutParams.WRAP_CONTENT))
+            val pname = ap?.list?.firstOrNull { it.id == ap.active }?.takeIf { it.id != "p0" }?.name
+            if (pname != null) tile.addView(TextView(this).apply {
+                text = pname; textSize = 10f; setTextColor(MUTED); maxLines = 1; gravity = Gravity.CENTER
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            }, LinearLayout.LayoutParams(dp(60), ViewGroup.LayoutParams.WRAP_CONTENT))
+            tile.setOnClickListener { if (viewingPhone != null) toast(T("先启用此配置", "Make this profile live first")) else showProfiles(pkg, appLabel(pkg)) }
+            tile.setOnLongClickListener { appSheet(pkg); true }
+            appsList.addView(tile, LinearLayout.LayoutParams(dp(64), ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(6) })
         }
+        // dashed add tile
+        val add = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; contentDescription = T("添加应用", "Add apps") }
+        add.addView(TextView(this).apply {
+            text = "+"; textSize = 24f; setTextColor(MUTED); gravity = Gravity.CENTER
+            background = GradientDrawable().apply { cornerRadius = dp(14).toFloat(); setStroke(dp(1), BORDER, dp(4).toFloat(), dp(3).toFloat()) }
+        }, LinearLayout.LayoutParams(dp(52), dp(52)).apply { topMargin = dp(2) })
+        add.setOnClickListener { showTargetsDialog() }
+        appsList.addView(add, LinearLayout.LayoutParams(dp(64), ViewGroup.LayoutParams.WRAP_CONTENT))
+    }
+
+    /** Long-press on an app tile: open its sandbox, take it out of this profile, or out of Mirage. */
+    private fun appSheet(pkg: String) {
+        val label = appLabel(pkg)
+        val acts = arrayOf(T("打开沙盒", "Open sandbox"), T("从此配置移除", "Remove from this profile"), T("从 Mirage 移除", "Remove from Mirage"))
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle(label).setItems(acts) { _, i ->
+            when (i) {
+                0 -> if (viewingPhone != null) toast(T("先启用此配置", "Make this profile live first")) else showProfiles(pkg, label)
+                1 -> {
+                    targets.remove(pkg); saveAll(T("已从此配置移除 $label", "Removed $label from this profile"))
+                    if (viewingPhone == null) storePhone(phoneRoot(), phoneRoot().optString("active", T("默认", "Default")))
+                    renderAppsList()
+                }
+                else -> if (viewingPhone != null) toast(T("先启用此配置", "Make this profile live first")) else removeApp(pkg, label) { renderAppsList() }
+            }
+        }.show()
     }
 
     private fun profileSummary(f: Map<String, String>?): String {
@@ -1006,14 +1347,20 @@ class MainActivity : Activity() {
                             render(); renderAppsList()
                         }.setNegativeButton(T("取消", "Cancel"), null).show()
                 }, lp())
-                if (!active && p.id != "p0") r2.addView(smallButton(T("删除", "Delete")) {
+                if (p.id != "p0") r2.addView(smallButton(T("删除", "Delete")) {
+                    val wipe = CheckBox(this).apply { text = T("同时删除它的数据（登录、文件）", "Also delete its data (logins, files)"); isChecked = true; setTextColor(WHITE) }
                     AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                         .setTitle(T("删除「${p.name}」？", "Delete «${p.name}»?"))
-                        .setMessage(T("这个配置的应用数据和身份会被永久删除。", "This profile's app data and identity are deleted for good."))
+                        .setMessage(if (active) T("它正在使用：先切回主账号，再删除。", "It's in use: switches to Main first, then deletes.") else null)
+                        .setView(wipe)
                         .setPositiveButton(T("删除", "Delete")) { _, _ ->
+                            working(true, T("删除中…", "Deleting…"))
                             Thread {
-                                val out = RootProps.runSu(Profiles.deleteScript(pkg, p.id))
+                                var out: String? = "MIRAGE_OK"
+                                if (active) Profiles.switchNow(applicationContext, pkg, "p0")?.let { out = null }
+                                if (out != null && wipe.isChecked) out = RootProps.runSu(Profiles.deleteScript(pkg, p.id))
                                 runOnUiThread {
+                                    working(false)
                                     if (out?.contains("MIRAGE_OK") == true) {
                                         val cur = Profiles.get(this, pkg)
                                         if (cur != null) Profiles.put(this, pkg, cur.copy(list = cur.list.filter { it.id != p.id }))
@@ -1029,7 +1376,7 @@ class MainActivity : Activity() {
             }
         }
 
-        root.addView(makeButton(T("＋ 新配置（新账号 + 新身份）", "+ New profile (new account + new ID)"), primary = false) {
+        root.addView(makeButton(T("新建配置\n新账号 + 新身份", "New profile\nnew account + new ID"), primary = false) {
             val cur = Profiles.get(this, pkg) ?: return@makeButton
             val et = makeInput(label.lowercase() + "-" + (cur.list.size + 1)).apply { setText(label.lowercase().replace(' ', '-') + "-" + (cur.list.size + 1)); selectAll() }
             AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
@@ -1043,9 +1390,9 @@ class MainActivity : Activity() {
                     render(); renderAppsList()
                     toast(T("已添加：启动后是全新的账号", "Added: it starts as a fresh install"))
                 }.setNegativeButton(T("取消", "Cancel"), null).show()
-        }.apply { minHeight = dp(46); minimumHeight = dp(46) })
+        }.apply { minHeight = dp(56); minimumHeight = dp(56); contentDescription = T("新建配置", "New profile") })
 
-        root.addView(smallButton(T("从 Mirage 移除这个应用", "Remove from Mirage")) { removeApp(pkg, label) { dlg.dismiss() } }.apply { setTextColor(RED) },
+        root.addView(smallButton(T("从 Mirage 移除", "Remove from Mirage")) { removeApp(pkg, label) { dlg.dismiss() } }.apply { setTextColor(ON_BAD); background = rounded(BAD_CONT, 24) },
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
         render()
         dlg.setContentView(root)
@@ -1355,6 +1702,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         if (currentTab == TAB_SETTINGS) startBoard()
+        if (rootState == null) checkRoot()
         pollChip()
         renderAppsList()
     }
@@ -1372,6 +1720,8 @@ class MainActivity : Activity() {
 
     private lateinit var backBtn: TextView
     private lateinit var titleView: TextView
+    private lateinit var logoView: android.widget.ImageView
+    private lateinit var headLive: android.widget.Switch
     private lateinit var langBtn: Button
     private lateinit var gearBtn: Button
     private lateinit var liveBar: LinearLayout
@@ -1421,7 +1771,7 @@ class MainActivity : Activity() {
             val out = RootProps.runSu("id -u\n[ -d ${RootProps.MOD_DIR} ] && [ ! -f ${RootProps.MOD_DIR}/disable ] && echo MIRAGE_PROPS\necho MIRAGE_OK\n")
             rootState = out != null && out.contains("MIRAGE_OK")
             propsState = out?.contains("MIRAGE_PROPS") == true
-            runOnUiThread { renderBoard() }
+            runOnUiThread { renderBoard(); renderChip() }
         }.start()
     }
 
@@ -1446,6 +1796,8 @@ class MainActivity : Activity() {
         }.start()
     }
 
+    private var heroKey = ""
+
     private fun renderChip() {
         if (!::statusChip.isInitialized) return
         val lsp = RemotePrefs.service != null
@@ -1458,6 +1810,9 @@ class MainActivity : Activity() {
         }
         statusChip.text = txt
         statusChip.setTextColor(c)
+        // the home hero card shows the same state
+        val key = "$txt|$rootState|${prefs.getBoolean(SpoofSchema.SYSTEM_KEY, false)}"
+        if (currentTab == TAB_APPS && key != heroKey) { heroKey = key; refreshPhones() }
     }
 
     /** 0 = off / waiting (grey), 1 = ok (green), 2 = failed (red) */
@@ -1971,9 +2326,17 @@ class MainActivity : Activity() {
     private fun refreshHeader() {
         val model = rows["model"]?.edit?.text?.toString()?.trim().orEmpty()
         val brand = rows["brand"]?.edit?.text?.toString()?.trim().orEmpty()
-        val checked = rows.values.count { it.check.isChecked }
-        val base = if (model.isEmpty()) T("未设置机型", "No model set") else "$brand $model"
-        modelInfo.text = base + T("  ·  已开启 $checked 项", "  ·  $checked on")
+        val checked = rows.values.count { it.check.isChecked && it.edit.text.toString().isNotBlank() }
+        modelInfo.text = if (model.isEmpty()) T("未设置机型", "No model set") else deviceTitle(brand, model)
+        brandBox.removeAllViews()
+        brandBox.addView(brandTile(brand.ifEmpty { "?" }, 52), FrameLayout.LayoutParams(dp(52), dp(52)))
+        val fp = v("fingerprint")
+        val os = Regex(":(\\d+(\\.\\d+)?)/").find(fp)?.groupValues?.get(1)?.let { if (Logos.slug(brand) == "apple") "iOS $it" else "Android $it" }
+        val carrier = v("sim_operator_name").let { if (it.isEmpty()) "" else (flag(v("sim_country")) + " " + it).trim() }
+        headMeta.text = listOfNotNull(os, carrier.ifEmpty { null }, plural(checked, "项已伪装", "field faked", "fields faked")).joinToString("  ·  ")
+        val imei = v("imei")
+        imeiView.visibility = if (imei.isEmpty()) View.GONE else View.VISIBLE
+        imeiView.text = "IMEI " + (if (imeiShown || imei.length < 9) imei else imei.take(4) + "•••••" + imei.takeLast(4)) + if (imeiShown) "  ◉" else "  ◎"
         for (r in summaryRefreshers) r()
     }
 

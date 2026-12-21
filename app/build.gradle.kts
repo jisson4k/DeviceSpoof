@@ -11,8 +11,8 @@ android {
         applicationId = "app.mirage.zh"
         minSdk = 29
         targetSdk = 35
-        versionCode = 31
-        versionName = "3.0.0"
+        versionCode = 32
+        versionName = "3.1.0"
     }
 
     // release 签名：只有存在 KEYSTORE_FILE 环境变量且文件存在时才启用（GitHub Actions 通过 Secrets 提供）

@@ -37,35 +37,45 @@ adb logcat -c
 adb shell am start -W -n $PKG/com.devicespoof.module.MainActivity
 sleep 8
 alive; dump
-# Mirage opens on the Profiles list: no bottom tabs
-need 'Mirage'; need 'Profiles · '; need '+ New'; need 'Live: '; need 'Default'
-if grep -q 'text="SIM"' ui.xml || grep -q 'text="Network"' ui.xml; then echo 'FAIL: bottom tabs still there'; exit 1; fi
-if grep -q 'How to use' ui.xml || grep -q '设备伪装' ui.xml; then echo 'FAIL: old text'; exit 1; fi
-echo "OK opens on profiles list"
+# tap the centre of the first node whose content-desc starts with $1
+tapdesc() {
+  local b
+  b=$(tr '>' '\n' < ui.xml | grep -F "content-desc=\"$1" | grep -o 'bounds="[^"]*"' | head -1 | grep -oE '[0-9]+' | tr '\n' ' ')
+  [ -z "$b" ] && { echo "FAIL: no node with content-desc '$1'"; exit 1; }
+  set -- $b
+  adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 ))
+  sleep 2
+}
 
-# a profile opens its own page with every section on it
-tap 'Default'; alive; dump; need 'Pick model'; need ' · live'
-cp ui.xml ui_all.xml
-for i in 1 2 3 4 5 6 7 8; do swipeup; dump; cat ui.xml >> ui_all.xml; done
-alive
-for t in 'SIM 1' 'Location' 'Apps in this profile' 'Faked apps'; do grep -q "$t" ui_all.xml || { echo "FAIL: '$t' not on profile page"; exit 1; }; done
-if grep -q 'Manage' ui_all.xml; then echo 'FAIL: old Manage card'; exit 1; fi
-echo "OK profile page"
+# Mirage opens on the Profiles home: hero status card + profile cards, no bottom tabs
+need 'Mirage'; need 'Profiles · '; need 'text="New"'; need 'Live: '; need 'Default'; need 'How it works'
+if grep -q 'text="SIM"' ui.xml || grep -q 'text="Network"' ui.xml; then echo 'FAIL: bottom tabs still there'; exit 1; fi
+if grep -q 'text="+ New' ui.xml || grep -q '＋' ui.xml; then echo 'FAIL: double plus'; exit 1; fi
+echo "OK opens on profiles home"
+
+# a profile opens its own page: identity header with its apps strip, then every section
+tapdesc 'Default'; alive; dump; need 'Pick model'; need ' · live'; need 'Apps in this profile · 0'
 tap 'Choose'; alive; dump; need 'Done'; need 'Select shown'
-tapfirst; alive; dump; tap 'Done · 1'; alive; dump; need 'Default identity'; echo "OK target picker + faked app list"
-tap 'Default identity'; alive; dump; need 'Main'; need 'Launch'; need 'Home'; need 'Remove from Mirage'
-tap '+ New profile (new account + new ID)'; alive; dump; need 'New profile name'
+tapfirst; alive; dump; tap 'Done · 1'; alive; sleep 2; dump; need 'Apps in this profile · 1'; need 'content-desc="App: '; echo "OK app picker + strip"
+tapdesc 'App: '; alive; dump; need 'Main'; need 'Launch'; need 'Home'; need 'Remove from Mirage'
+tapdesc 'New profile'; alive; dump; need 'New profile name'
 tap 'OK'; alive; dump
 [ "$(grep -o 'text="Launch"' ui.xml | wc -l)" -ge 2 ] || { echo "FAIL: second profile missing"; exit 1; }
 echo "OK named sandbox profiles"
-adb shell input keyevent KEYCODE_BACK; sleep 2; alive; dump; need ' profiles · live'; echo "OK app row shows profiles"
+adb shell input keyevent KEYCODE_BACK; sleep 2; alive; dump; need 'Apps in this profile · 1'
+cp ui.xml ui_all.xml
+for i in 1 2 3 4 5 6 7 8; do swipeup; dump; cat ui.xml >> ui_all.xml; done
+alive
+for t in 'SIM 1' 'Location'; do grep -q "$t" ui_all.xml || { echo "FAIL: '$t' not on profile page"; exit 1; }; done
+if grep -q 'Faked apps' ui_all.xml; then echo 'FAIL: old bottom apps section'; exit 1; fi
+echo "OK profile page"
 
 # back = home (autosaved), gear = settings
-adb shell input keyevent KEYCODE_BACK; sleep 2; alive; dump; need 'Profiles · '; need '1 apps'
-tap 'Settings'; sleep 3; alive; dump; need 'Live status'; need 'LSPosed'; need 'SYSTEM'; need 'System-wide'
+adb shell input keyevent KEYCODE_BACK; sleep 2; alive; dump; need 'Profiles · '; need '1 app'
+tapdesc 'Settings'; sleep 3; alive; dump; need 'Live status'; need 'LSPosed'; need 'SYSTEM'; need 'System-wide'
 swipeup; swipeup; swipeup; alive; dump; need 'Live monitor'; need 'Export'; need 'Import'; echo "OK settings"
 adb shell input keyevent KEYCODE_BACK; sleep 2; alive; dump; need 'Profiles · '
-tap 'Default'; alive; dump
+tapdesc 'Default'; alive; dump
 if grep -q 'Use default' ui.xml; then echo 'FAIL: per-app editor showing on profile page'; exit 1; fi
 tap 'Pick model'; alive; dump; need ' shown'; echo "OK model picker"
 adb shell input keyevent KEYCODE_BACK; sleep 2; alive

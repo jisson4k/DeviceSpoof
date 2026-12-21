@@ -42,7 +42,7 @@ done
 echo "logos written: $n"
 
 m=0
-for i in smartphone sim_card wifi apps settings content_copy casino check_circle cancel do_not_disturb_on refresh; do
+for i in smartphone sim_card wifi apps settings content_copy casino check_circle cancel do_not_disturb_on refresh add; do
   svg=$(fetch "https://cdn.jsdelivr.net/npm/@material-symbols/svg-400/rounded/${i}.svg")
   if [ -n "$svg" ] && write_vector "$svg" "$OUT/ic_m_${i}.xml"; then m=$((m+1)); echo "icon: $i"; else echo "icon: no $i"; fi
 done
