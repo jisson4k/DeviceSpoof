@@ -55,4 +55,13 @@ class ProfilesTest {
         try { Profiles.deleteScript("com.x", "p0"); throw AssertionError("p0 must not be deletable") } catch (_: IllegalArgumentException) {}
         assertTrue(Profiles.deleteScript("com.x", "p3").contains("/com.x/p3"))
     }
+
+    @Test fun pickForKeepsMappingOrMakesNewWhenMainTaken() {
+        val ids = listOf("p0", "p1")
+        assertEquals("p1", Profiles.pickFor("p1", ids, listOf("p0")))
+        assertEquals("p0", Profiles.pickFor(null, ids, emptyList()))
+        assertEquals("p0", Profiles.pickFor("p9", ids, listOf("p1")))
+        assertEquals(null, Profiles.pickFor(null, ids, listOf("p0")))
+        assertEquals(null, Profiles.pickFor("p9", ids, listOf("p0")))
+    }
 }

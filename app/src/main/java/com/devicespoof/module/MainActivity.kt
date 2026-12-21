@@ -288,7 +288,7 @@ class MainActivity : Activity() {
                 val on = !prefs.getBoolean(MASTER_KEY, true)
                 prefs.edit().putBoolean(MASTER_KEY, on).commit()
                 saveAll(if (on) T("Mirage 已开启", "Mirage on") else T("Mirage 已关闭：设置都保留，重开应用后生效", "Mirage off: settings kept, reopen apps to see real values"))
-                renderChip()
+                renderChip(); refreshPhones()
             }
         }
         top.addView(statusChip, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(8) })
@@ -405,10 +405,13 @@ class MainActivity : Activity() {
         sysCard.addView(asRow)
         sysCard.addView(smallButton(T("保持真实的应用", "Apps left real")) { showExcludeDialog() }, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
-        phoneBtn = smallButton(phoneLabel()) { showPhoneProfiles() }
-        sysCard.addView(phoneBtn, 0, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
-        // Profiles tab: the system-wide phone profile first, then the apps inside it
-        page(TAB_APPS).addView(sysCard, 0)
+        phoneBtn = smallButton(phoneLabel()) { showPhoneProfiles() }.apply { visibility = View.GONE }
+        sysCard.addView(phoneBtn, 0, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        // Profiles tab: the list of profiles (one live), then the live profile's settings and its apps
+        phoneList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        page(TAB_APPS).addView(phoneList, 0)
+        page(TAB_APPS).addView(sysCard, 1)
+        refreshPhones()
 
         val scopeCard = makeCard(null)
         val scRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
@@ -487,7 +490,8 @@ class MainActivity : Activity() {
             nav.setPadding(0, dp(6), 0, dp(6) + b)
             insets
         }
-        selectTab(prefs.getInt("ui_tab", TAB_DEVICE).coerceIn(0, 4))
+        // Mirage opens on the Profiles list
+        selectTab(TAB_APPS)
         return frame
     }
 
@@ -587,9 +591,13 @@ class MainActivity : Activity() {
     private fun phoneLabel(): String = T("手机配置：", "Phone profile: ") + phoneRoot().optString("active", T("默认", "Default")) + " ▾"
 
     /** Saves the default identity as it is now under the active phone profile's name. */
-    private fun storePhone(r: JSONObject, name: String) {
+    private fun storePhone(r: JSONObject, name: String, fresh: Boolean = false) {
         val list = r.optJSONObject("list") ?: JSONObject()
-        list.put(name, JSONObject(savedDefaultFields() as Map<*, *>).put("_targets", org.json.JSONArray(targets.toList())))
+        // which app profile holds each of its apps' data right now (a fresh profile has none yet)
+        val apps = JSONObject()
+        val had = (r.optJSONObject("list")?.optJSONObject(name)?.optJSONObject("_apps"))
+        if (!fresh) for (p in targets) (Profiles.get(this, p)?.active ?: had?.optString(p, "")?.ifEmpty { null })?.let { apps.put(p, it) }
+        list.put(name, JSONObject(savedDefaultFields() as Map<*, *>).put("_targets", org.json.JSONArray(targets.toList())).put("_apps", apps))
         r.put("list", list).put("active", name)
         prefs.edit().putString("phone_profiles", r.toString()).commit()
     }
@@ -615,58 +623,174 @@ class MainActivity : Activity() {
         }
         editingApp = null; loadSaved(); refreshHeader(); refreshConfigBtn()
         saveAll(T("已切换到 $name", "Switched to $name"))
-        phoneBtn.text = phoneLabel()
+        bindPhoneApps(name) { refreshPhones() }
+        refreshPhones()
     }
 
-    private fun showPhoneProfiles() {
+    /** Puts each app's data on the app profile this phone profile owns; makes one when another phone profile holds it. */
+    private fun bindPhoneApps(name: String, done: () -> Unit) {
+        val r = phoneRoot(); val list = r.optJSONObject("list") ?: JSONObject()
+        val me = list.optJSONObject(name) ?: JSONObject()
+        val mine = me.optJSONObject("_apps") ?: JSONObject()
+        val plan = LinkedHashMap<String, String>()
+        val pkgs = (targets + Profiles.apps(this)).filter { it != packageName && Profiles.safe(it) && isInstalled(it) }.toSortedSet()
+        for (pkg in pkgs) {
+            if (pkg !in targets) { if (Profiles.get(this, pkg) != null) plan[pkg] = "p0"; continue }
+            val others = ArrayList<String>()
+            for (k in list.keys().asSequence().toList()) if (k != name) list.optJSONObject(k)?.let { o ->
+                val t = o.optJSONArray("_targets"); var has = false
+                if (t != null) for (i in 0 until t.length()) if (t.optString(i) == pkg) has = true
+                if (has) others.add(o.optJSONObject("_apps")?.optString(pkg, "")?.ifEmpty { null } ?: "p0")
+            }
+            val exists = Profiles.get(this, pkg)?.list?.map { it.id } ?: listOf("p0")
+            var id = Profiles.pickFor(mine.optString(pkg, "").ifEmpty { null }, exists, others)
+            if (id == null) {
+                val ap = Profiles.added(profilesInit(pkg), name)
+                Profiles.put(this, pkg, ap)
+                id = ap.list.last().id
+                Profiles.putFields(this, pkg, id, Profiles.rerolled(savedDefaultFields()))
+            }
+            plan[pkg] = id
+            mine.put(pkg, id)
+        }
+        me.put("_apps", mine); list.put(name, me)
+        prefs.edit().putString("phone_profiles", phoneRoot().put("list", list).toString()).commit()
+        val app = applicationContext
+        Thread {
+            val errs = ArrayList<String>()
+            for ((pkg, id) in plan) {
+                if (Profiles.get(app, pkg) == null) continue
+                val e = try { Profiles.switchNow(app, pkg, id) } catch (t: Throwable) { t.toString() }
+                if (e != null) errs.add("$pkg: $e")
+            }
+            runOnUiThread {
+                if (errs.isNotEmpty()) toast(T("部分应用数据未切换：", "Some apps' data didn't switch: ") + errs.joinToString("; ").take(160))
+                renderAppsList(); done()
+            }
+        }.start()
+    }
+
+    private fun showPhoneProfiles() { selectTab(TAB_APPS); refreshPhones() }
+
+    /** + New profile: a random full phone identity, made live at once with its own sandboxed apps. */
+    private fun newPhone() {
         saveAll(null)
-        val r = phoneRoot()
-        val active = r.optString("active", T("默认", "Default"))
+        val r0 = phoneRoot(); val active = r0.optString("active", T("默认", "Default"))
+        val count = (r0.optJSONObject("list")?.length() ?: 0) + 1
+        val et = makeInput("profile-$count").apply { setText("profile-$count"); selectAll() }
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle(T("新配置名称", "New profile name")).setView(et)
+            .setPositiveButton("OK") { _, _ ->
+                val n = et.text.toString().trim().take(40).ifEmpty { "profile-$count" }
+                if (phoneRoot().optJSONObject("list")?.has(n) == true) { toast(T("名称已存在", "That name exists")); return@setPositiveButton }
+                storePhone(phoneRoot(), active)
+                // a new profile starts with its own identity and no apps; apps are added inside it
+                targets.clear(); refreshTargetBtn()
+                randomAll(); saveAll(null); storePhone(phoneRoot(), n, fresh = true)
+                prefs.edit().putBoolean(MASTER_KEY, true).commit(); systemSwitch.isChecked = true
+                editingApp = null; loadSaved(); refreshHeader(); refreshConfigBtn()
+                saveAll(T("已创建并启用 $n", "Created $n, now live"))
+                bindPhoneApps(n) { refreshPhones() }
+                renderChip(); refreshPhones()
+            }.setNegativeButton(T("取消", "Cancel"), null).show()
+    }
+
+    /** Makes [n] the live profile: the whole phone takes its identity (system-wide), Mirage on. */
+    private fun activatePhone(n: String) {
+        prefs.edit().putBoolean(MASTER_KEY, true).commit()
+        systemSwitch.isChecked = true
+        if (n != phoneRoot().optString("active", T("默认", "Default"))) usePhone(n)
+        else saveAll(T("$n 已启用", "$n is live"))
+        renderChip(); refreshPhones()
+    }
+
+    private fun phoneMenu(n: String) {
+        val active = phoneRoot().optString("active", T("默认", "Default"))
+        val acts = if (n == active) arrayOf(T("编辑身份", "Edit identity"), T("重命名", "Rename"), T("复制", "Duplicate"))
+        else arrayOf(T("启用", "Make live"), T("重命名", "Rename"), T("复制", "Duplicate"), T("删除", "Delete"))
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle(n).setItems(acts) { _, i ->
+            val a = acts[i]
+            val cur = phoneRoot(); val l = cur.optJSONObject("list") ?: JSONObject()
+            when (a) {
+                T("编辑身份", "Edit identity") -> { editingApp = null; loadSaved(); refreshHeader(); refreshConfigBtn(); selectTab(TAB_DEVICE) }
+                T("启用", "Make live") -> activatePhone(n)
+                T("删除", "Delete") -> AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                    .setTitle(T("删除 $n？", "Delete $n?")).setMessage(T("应用的配置数据保留在各应用的配置里。", "Its apps' sandboxed data stays under each app's profiles."))
+                    .setPositiveButton(T("删除", "Delete")) { _, _ -> l.remove(n); prefs.edit().putString("phone_profiles", cur.put("list", l).toString()).commit(); refreshPhones() }
+                    .setNegativeButton(T("取消", "Cancel"), null).show()
+                else -> {
+                    val dup = a == T("复制", "Duplicate")
+                    val et = makeInput(n).apply { setText(if (dup) "$n-copy" else n) }
+                    AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle(a).setView(et)
+                        .setPositiveButton("OK") { _, _ ->
+                            val nn = et.text.toString().trim().take(40)
+                            if (nn.isNotEmpty() && !l.has(nn)) {
+                                val src = l.optJSONObject(n) ?: JSONObject()
+                                // a copy gets its own app data (made when it goes live), never the original's
+                                l.put(nn, if (dup) JSONObject(src.toString()).apply { remove("_apps") } else src)
+                                if (!dup) { l.remove(n); if (cur.optString("active") == n) cur.put("active", nn) }
+                                prefs.edit().putString("phone_profiles", cur.put("list", l).toString()).commit()
+                                refreshPhones()
+                            }
+                        }.setNegativeButton(T("取消", "Cancel"), null).show()
+                }
+            }
+        }.show()
+    }
+
+    private lateinit var phoneList: LinearLayout
+
+    /** The Profiles list: one row per phone profile, one live at a time. */
+    private fun refreshPhones() {
+        if (::phoneBtn.isInitialized) phoneBtn.text = phoneLabel()
+        if (!::phoneList.isInitialized) return
+        phoneList.removeAllViews()
+        val r = phoneRoot(); val active = r.optString("active", T("默认", "Default"))
         if (r.optJSONObject("list")?.has(active) != true) storePhone(r, active)
         val list = phoneRoot().optJSONObject("list") ?: JSONObject()
-        val names = list.keys().asSequence().toList().sorted()
-        val all = T("全部", "All")
-        val items = ArrayList<PickerSheet.Item>()
-        items.add(PickerSheet.Item(badge = "+", title = T("＋ 新手机配置（随机）", "+ New phone profile (random)"), onPick = {
-            val et = makeInput("phone-${names.size + 1}").apply { setText("phone-${names.size + 1}"); selectAll() }
-            AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle(T("名称", "Name")).setView(et)
-                .setPositiveButton("OK") { _, _ ->
-                    val n = et.text.toString().trim().take(40).ifEmpty { "phone-${names.size + 1}" }
-                    storePhone(phoneRoot(), active)
-                    randomAll(); saveAll(null); storePhone(phoneRoot(), n)
-                    phoneBtn.text = phoneLabel(); toast(T("已创建 $n", "Created $n"))
-                }.setNegativeButton(T("取消", "Cancel"), null).show()
-        }))
+        val names = list.keys().asSequence().toList().sortedBy { (if (it == active) "0" else "1") + it.lowercase() }
+        val on = prefs.getBoolean(MASTER_KEY, true)
+        val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(4), dp(4), 0, dp(6)) }
+        head.addView(TextView(this).apply {
+            text = T("配置 · ${names.size}", "Profiles · ${names.size}"); textSize = 12f; setTextColor(ACCENT_LIGHT); setTypeface(typeface, Typeface.BOLD)
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        head.addView(smallButton(T("＋ 新建", "+ New")) { newPhone() })
+        phoneList.addView(head)
         for (n in names) {
             val f = list.optJSONObject(n)
-            items.add(PickerSheet.Item(badge = n.take(1).uppercase(), title = n + if (n == active) T(" · 使用中", " · in use") else "",
-                subtitle = listOfNotNull(f?.optString("brand"), f?.optString("model"), f?.optString("sim_operator_name")).filter { it.isNotEmpty() }.joinToString(" · "),
-                onPick = {
-                    val acts = if (n == active) arrayOf(T("重命名", "Rename"), T("复制", "Duplicate")) else arrayOf(T("使用", "Use"), T("重命名", "Rename"), T("复制", "Duplicate"), T("删除", "Delete"))
-                    AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle(n).setItems(acts) { _, i ->
-                        val a = acts[i]
-                        val cur = phoneRoot(); val l = cur.optJSONObject("list") ?: JSONObject()
-                        when (a) {
-                            T("使用", "Use") -> usePhone(n)
-                            T("删除", "Delete") -> { l.remove(n); prefs.edit().putString("phone_profiles", cur.put("list", l).toString()).commit() }
-                            else -> {
-                                val et = makeInput(n).apply { setText(if (a == T("复制", "Duplicate")) "$n-copy" else n) }
-                                AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle(a).setView(et)
-                                    .setPositiveButton("OK") { _, _ ->
-                                        val nn = et.text.toString().trim().take(40)
-                                        if (nn.isNotEmpty() && !l.has(nn)) {
-                                            l.put(nn, l.optJSONObject(n) ?: JSONObject())
-                                            if (a == T("重命名", "Rename")) { l.remove(n); if (cur.optString("active") == n) cur.put("active", nn) }
-                                            prefs.edit().putString("phone_profiles", cur.put("list", l).toString()).commit()
-                                            phoneBtn.text = phoneLabel()
-                                        }
-                                    }.setNegativeButton(T("取消", "Cancel"), null).show()
-                            }
-                        }
-                    }.show()
-                }))
+            val live = n == active && on
+            val card = makeCard(null)
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            col.addView(TextView(this).apply { text = n; textSize = 15f; setTextColor(WHITE); setTypeface(typeface, Typeface.BOLD) })
+            val apps = f?.optJSONArray("_targets")?.length() ?: 0
+            col.addView(TextView(this).apply {
+                textSize = 12f; setTextColor(if (live) GREEN else MUTED)
+                text = listOfNotNull(
+                    listOfNotNull(f?.optString("brand"), f?.optString("model")).filter { it.isNotEmpty() }.joinToString(" ").ifEmpty { null },
+                    f?.optString("sim_operator_name")?.ifEmpty { null },
+                    f?.optString("timezone")?.ifEmpty { null },
+                    T("$apps 个应用", "$apps apps")
+                ).joinToString(" · ")
+            })
+            row.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            row.addView(android.widget.Switch(this).apply {
+                isChecked = live
+                thumbTintList = ColorStateList(arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()), intArrayOf(ACCENT, MUTED))
+                trackTintList = ColorStateList(arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()), intArrayOf(ACCENT_LIGHT, BORDER))
+                contentDescription = T("启用 $n", "Live: $n")
+                setOnCheckedChangeListener { _, c ->
+                    if (c) activatePhone(n)
+                    else if (n == active) {
+                        prefs.edit().putBoolean(MASTER_KEY, false).commit()
+                        saveAll(T("Mirage 已关闭：设置都保留", "Mirage off: settings kept")); renderChip()
+                    }
+                    ui.post { refreshPhones() }
+                }
+            })
+            card.addView(row)
+            card.setOnClickListener { phoneMenu(n) }
+            phoneList.addView(card)
         }
-        PickerSheet(this).show(T("手机配置 · 全局", "Phone profiles · system-wide"), T("搜索", "Search"), items, listOf(all), all, all)
     }
 
     /** Takes an app out of Mirage: back to Main, its profiles, shortcuts, own identity and scope row go. */
@@ -1714,14 +1838,28 @@ class MainActivity : Activity() {
             }
             map[pkg] = SpoofSchema.makeBlob(fieldMap, targets)
         }
-        val appJson = mapToJson(map)
+        var appJson = mapToJson(map)
         editor.putString(SpoofSchema.APP_BLOBS_KEY, appJson)
         // 用 commit() 同步落盘
         editor.commit()
+        if (pkg == null) {
+            // sandboxed apps keep only their app-level IDs; the essentials follow the live profile
+            Profiles.relayerAll(this)
+            appJson = prefs.getString(SpoofSchema.APP_BLOBS_KEY, "{}") ?: "{}"
+        }
         // 同时写入 LSPosed 远程偏好（被 Hook 的目标进程通过 getRemotePreferences 读取）
         val on = prefs.getBoolean(MASTER_KEY, true)
         val remoteOk = if (on) RemotePrefs.publish(defaultBlob, appJson) else RemotePrefs.publish(SpoofSchema.makeBlob(emptyMap(), emptySet()), "{}")
-        if (pkg == null) syncRootProps(systemWide && on, defaultFieldMap)
+        if (pkg == null) {
+            syncRootProps(systemWide && on, defaultFieldMap)
+            // the phone's own clock follows the live profile's time zone; the user's comes back when off
+            val tzOn = systemWide && on; val tz = defaultFieldMap["timezone"]
+            val app = applicationContext
+            Thread {
+                val e = try { SysTime.sync(app, tzOn, tz) } catch (t: Throwable) { t.toString() }
+                if (e != null && e != "root") runOnUiThread { toast(T("时区未能设置：$e", "Time zone not set: $e")) }
+            }.start()
+        }
         if (tip != null) {
             toast(
                 if (remoteOk) tip
@@ -2411,7 +2549,14 @@ class MainActivity : Activity() {
                     for (p in drop) AutoScope.release(applicationContext, p).let { if (!it.ok) err = it.error }
                     runOnUiThread { if (err.isNotEmpty()) toast(if (err == "root") T("作用域未更新：需要 root", "Scope not updated: needs root") else T("作用域未更新：$err", "Scope not updated: $err")) }
                 }.start()
-                toast(T("已选择 ${targets.size} 个应用，点「保存并应用」", "${targets.size} apps picked · tap Save"))
+                // apps added inside the live profile get their own sandboxed data at once
+                if (editingApp == null) {
+                    saveAll(null)
+                    val live = phoneRoot().optString("active", T("默认", "Default"))
+                    storePhone(phoneRoot(), live)
+                    bindPhoneApps(live) { refreshPhones() }
+                }
+                toast(T("已选择 ${targets.size} 个应用", "${targets.size} apps in this profile"))
             },
             pickedChip = pickedChip
         )

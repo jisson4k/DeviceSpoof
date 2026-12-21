@@ -213,6 +213,22 @@ echo MIRAGE_OK
         sp.edit().putString(SpoofSchema.APP_BLOBS_KEY, map.toString()).commit()
     }
 
+    /** Re-layers every sandboxed app's blob on the current system-wide identity (after the phone profile changed). */
+    fun relayerAll(ctx: Context) {
+        for (pkg in apps(ctx)) get(ctx, pkg)?.let { activate(ctx, pkg, it.active) }
+    }
+
+    /**
+     * Pure (unit-tested): which app profile [pkg]'s data should be when a phone profile goes live.
+     * [mapped] = the profile this phone profile used last time, [exists] = the app's profile ids,
+     * [usedByOthers] = ids other phone profiles hold for this app. Null = make a new one.
+     */
+    fun pickFor(mapped: String?, exists: Collection<String>, usedByOthers: Collection<String>): String? = when {
+        mapped != null && mapped in exists -> mapped
+        "p0" !in usedByOthers -> "p0"
+        else -> null
+    }
+
     /** Blocking: swaps the app's data to [id] (if not already), activates and publishes. Null = ok, else the error. */
     fun switchNow(ctx: Context, pkg: String, id: String): String? {
         val ap = get(ctx, pkg) ?: return "no profiles"

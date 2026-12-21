@@ -37,13 +37,18 @@ adb logcat -c
 adb shell am start -W -n $PKG/com.devicespoof.module.MainActivity
 sleep 8
 alive; dump
-need 'Mirage'; need 'Pick model'; need 'Device'; need 'Network'; need 'Profiles'; need 'Settings'
+# Mirage opens on the Profiles list
+need 'Mirage'; need 'Profiles · '; need '+ New'; need 'Live: '; need 'Device'; need 'Network'; need 'Settings'
 if grep -q 'How to use' ui.xml || grep -q '设备伪装' ui.xml; then echo 'FAIL: old text'; exit 1; fi
-echo "OK device tab"
+echo "OK opens on profiles list"
+tap 'Device'; alive; dump; need 'Pick model'; echo "OK device tab"
 
 tap 'SIM'; alive; dump; need 'SIM 1'; echo "OK SIM tab"
 tap 'Network'; alive; dump; need 'Location'; echo "OK network tab"
-tap 'Profiles'; alive; dump; need 'Phone profile'; need 'System-wide'; need 'All apps in scope'; need 'Apps in this profile'; need 'Faked apps'
+tap 'Profiles'; alive; dump; need 'Profiles · '; need 'System-wide'
+cp ui.xml ui_top.xml; swipeup; alive; dump
+cat ui_top.xml ui.xml > ui_all.xml
+for t in 'All apps in scope' 'Apps in this profile' 'Faked apps'; do grep -q "$t" ui_all.xml || { echo "FAIL: '$t' not on screen"; exit 1; }; done
 if grep -q 'Manage' ui.xml; then echo 'FAIL: old Manage card'; exit 1; fi
 echo "OK apps tab"
 tap 'Choose'; alive; dump; need 'Done'; need 'Select shown'
