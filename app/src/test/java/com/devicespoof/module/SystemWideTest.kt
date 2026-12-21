@@ -63,4 +63,15 @@ class SystemWideTest {
         assertTrue(sc.contains("<<'MIRAGE_EOF'"))
         assertFalse(sc.contains("\${'$'}"))
     }
+
+    @Test fun eidLooksReal() {
+        repeat(200) {
+            val e = Rand.eid()
+            assertEquals(32, e.length)
+            assertTrue(e.all { it.isDigit() })
+            assertTrue(e.startsWith("89"))
+            assertEquals(1, java.math.BigInteger(e).mod(java.math.BigInteger.valueOf(97)).toInt())
+        }
+        assertTrue(SpoofSchema.fields.any { it.key == "eid" && it.group == SpoofSchema.G_SIM2 })
+    }
 }

@@ -145,6 +145,7 @@ class HookEngine(
         hookAndroidId()
         hookTelephony()
         hookCarrierExtras()
+        hookEid()
         hookWifi()
         hookNetworkInterfaces()
         hookBluetooth()
@@ -401,6 +402,25 @@ class HookEngine(
                     return v
                 }
             })
+        }
+    }
+
+    // ------------------------------------------------------------------ eSIM EID
+
+    /** App side: EuiccManager.getEid and UiccCardInfo.getEid (only where a real EID exists). */
+    private fun hookEid() {
+        val eid = fields["eid"] ?: return
+        val keepEmpty = object : XposedInterface.Hooker {
+            override fun intercept(chain: XposedInterface.Chain): Any? {
+                val res = chain.proceed()
+                return if ((res as? String).isNullOrEmpty()) res else eid
+            }
+        }
+        for (cls in listOf("android.telephony.euicc.EuiccManager", "android.telephony.UiccCardInfo")) {
+            try {
+                hookAllByName(Class.forName(cls), "getEid", keepEmpty)
+            } catch (_: Throwable) {
+            }
         }
     }
 
@@ -994,6 +1014,40 @@ class HookEngine(
         }
         fields["meid"]?.let { meid ->
             hookServer(pim, "getMeidForSlot") { _ -> meid }
+        }
+        // EID: EuiccController answers EuiccManager.getEid for every app (Settings, *#06#);
+        // UiccCardInfo carries it in TelephonyManager.getUiccCardsInfo. Physical cards (no EID) stay empty.
+        fields["eid"]?.let { eid ->
+            try {
+                val ec = Class.forName("com.android.internal.telephony.euicc.EuiccController", false, classLoader)
+                hookAllByName(ec, "getEid", object : XposedInterface.Hooker {
+                    override fun intercept(chain: XposedInterface.Chain): Any? {
+                        val res = chain.proceed()
+                        return if ((res as? String).isNullOrEmpty()) res else eid
+                    }
+                })
+            } catch (t: Throwable) {
+                warn("server hook EuiccController.getEid unavailable", t)
+            }
+            try {
+                val uci = Class.forName("android.telephony.UiccCardInfo")
+                hookOne(uci.getDeclaredMethod("writeToParcel", android.os.Parcel::class.java, Int::class.javaPrimitiveType), object : XposedInterface.Hooker {
+                    override fun intercept(chain: XposedInterface.Chain): Any? {
+                        val info = chain.thisObject ?: return chain.proceed()
+                        val f = findField(info.javaClass, "mEid") ?: return chain.proceed()
+                        val old = try { f.get(info) as? String } catch (_: Throwable) { null }
+                        if (old.isNullOrEmpty()) return chain.proceed()
+                        try {
+                            f.set(info, eid)
+                            return chain.proceed()
+                        } finally {
+                            try { f.set(info, old) } catch (_: Throwable) {}
+                        }
+                    }
+                })
+            } catch (t: Throwable) {
+                warn("hook UiccCardInfo.writeToParcel failed", t)
+            }
         }
         hookServer(psi, "getSubscriberIdForSubscriber") { a -> sim(slotOfSub(intArg(a) ?: -1), "subscriber_id") }
         hookServer(psi, "getSubscriberIdWithFeature") { _ -> sim(0, "subscriber_id") }

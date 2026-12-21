@@ -106,6 +106,7 @@ object SpoofSchema {
         FieldDef("subscriber_id2", "IMSI（用户 ID）", "IMSI (subscriber ID)", G_SIM2, "15 位数字", "15 digits"),
         FieldDef("sim_serial2", "ICCID（SIM 序列号）", "ICCID (SIM serial)", G_SIM2, "19–20 位数字", "19–20 digits"),
         FieldDef("phone_number2", "本机号码", "Phone number", G_SIM2, "+8613100000000"),
+        FieldDef("eid", "EID（eSIM 芯片）", "EID (eSIM chip)", G_SIM2, "32 位数字", "32 digits"),
 
         // ---- Cell towers ----
         FieldDef("cell_tac", "跟踪区码 TAC / LAC", "Area code (TAC / LAC)", G_CELL, "1–65535"),

@@ -1266,6 +1266,7 @@ class MainActivity : Activity() {
         setField("imei", Gen.imeiFor(preset.brand))
         setField("imei2", Gen.imeiFor(preset.brand))
         setField("meid", Rand.meid())
+        setField("eid", Rand.eid())
         setField("serial", Gen.serialFor(preset.brand))
         setField("wifi_mac", Rand.mac())
         setField("wifi_bssid", Rand.mac())
@@ -1314,7 +1315,10 @@ class MainActivity : Activity() {
         setField("subscriber_id$s", Rand.imsi(code))
         setField("sim_serial$s", Rand.iccid(c.callingCode, code.drop(3)))
         setField("phone_number$s", Rand.phone(c))
-        if (slot == 2) fillCells(2, false)
+        if (slot == 2) {
+            fillCells(2, false)
+            setField("eid", Rand.eid())
+        }
     }
 
     /** Fill SIM [slot]'s tower fields; the towers take that SIM's carrier (MCC/MNC) when hooked. */

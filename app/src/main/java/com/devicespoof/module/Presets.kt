@@ -495,6 +495,16 @@ object Rand {
 
     fun meid(): String = "A00000" + hex(8).uppercase()
 
+    /**
+     * eUICC ID: 32 digits, "89" + GSMA prefix, last two digits are an ISO 7064 mod 97-10 check
+     * (the whole number mod 97 == 1), like real eSIM chips.
+     */
+    fun eid(): String {
+        val body = "8904903200" + digits(20)
+        val r = java.math.BigInteger(body + "00").mod(java.math.BigInteger.valueOf(97)).toInt()
+        return body + String.format(java.util.Locale.US, "%02d", 98 - r)
+    }
+
     fun serial(): String = alnum(10)
 
     fun mac(): String = "02" + (1..5).joinToString("") { ":" + hex(2) }
