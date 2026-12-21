@@ -22,6 +22,13 @@ tapfirst() {
   adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 ))
   sleep 2
 }
+# scroll the page up by most of a screen
+swipeup() {
+  local s w h
+  s=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1); w=${s%x*}; h=${s#*x}
+  adb shell input swipe $((w / 2)) $((h * 3 / 4)) $((w / 2)) $((h / 4)) 300
+  sleep 1
+}
 need() { grep -q "$1" ui.xml || { echo "FAIL: '$1' not on screen"; cat ui.xml | head -c 3000; exit 1; }; }
 alive() { adb shell pidof $PKG >/dev/null || { echo "FAIL: Mirage died"; adb logcat -d | grep -A30 "FATAL EXCEPTION" | head -60; exit 1; }; }
 
@@ -43,7 +50,8 @@ tap '+ New profile (new account + new ID)'; alive; dump; need 'Profile 2'; echo 
 adb shell input keyevent KEYCODE_BACK; sleep 2; alive; dump
 tap 'Choose'; alive; dump; need 'Done'; need 'Select shown'
 adb shell input keyevent KEYCODE_BACK; sleep 2; alive; dump; echo "OK target picker"
-tap 'Settings'; sleep 3; alive; dump; need 'Live status'; need 'LSPosed'; need 'SYSTEM'; need 'Live monitor'; echo "OK settings tab"
+tap 'Settings'; sleep 3; alive; dump; need 'Live status'; need 'LSPosed'; need 'SYSTEM'
+swipeup; swipeup; swipeup; alive; dump; need 'Live monitor'; echo "OK settings tab"
 tap 'Device'; alive; dump
 tap 'Pick model'; alive; dump; need ' shown'; echo "OK model picker"
 adb shell input keyevent KEYCODE_BACK; sleep 2; alive
