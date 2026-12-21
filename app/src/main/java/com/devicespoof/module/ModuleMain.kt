@@ -111,6 +111,7 @@ class ModuleMain : XposedModule() {
                     ?: parseFields(pkg, defaultBlob, enforceTargets = false)
                 if (fields == null) return
                 val eng = HookEngine(this, fields, param.classLoader, systemWide = true)
+                if (pkg !in setOf("com.android.systemui", "com.android.settings")) eng.monitorPkg = pkg
                 eng.install()
                 Status.sendWhenReady(Status.beatJson(pkg, if (readAppOverride(pkg) != null) "own" else "system-wide", eng.stats, eng.errors, fields.size))
                 log(Log.INFO, TAG, "system-wide: hooked $pkg with ${fields.size} fields")
@@ -138,6 +139,7 @@ class ModuleMain : XposedModule() {
                 return
             }
             val eng = HookEngine(this, fields, param.classLoader)
+            eng.monitorPkg = pkg
             eng.install()
             Status.sendWhenReady(Status.beatJson(pkg, if (override != null) "own" else "default", eng.stats, eng.errors, fields.size))
             log(Log.INFO, TAG, "hooked $pkg ($source) with ${fields.size} fields: ${fields.keys}")
@@ -196,6 +198,7 @@ class ModuleMain : XposedModule() {
                         if (fields != null) {
                             done.set(true)
                             val eng = HookEngine(this@ModuleMain, fields, classLoader)
+                            eng.monitorPkg = pkg
                             eng.install()
                             Status.sendWhenReady(Status.beatJson(pkg, "default", eng.stats, eng.errors, fields.size))
                             log(Log.INFO, TAG, "fallback hooked $pkg with ${fields.size} fields")

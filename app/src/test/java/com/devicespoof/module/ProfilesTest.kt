@@ -1,0 +1,39 @@
+package com.devicespoof.module
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ProfilesTest {
+    @Test fun addedTakesNextFreeId() {
+        val ap = Profiles.AppProfiles("p0", 1, listOf(Profiles.Profile("p0", "Main")))
+        val a = Profiles.added(ap, "Two")
+        assertEquals("p1", a.list.last().id)
+        val b = Profiles.added(a, "Three")
+        assertEquals("p2", b.list.last().id)
+        assertEquals(3, b.list.size)
+    }
+
+    @Test fun rerollKeepsModelNewIds() {
+        val base = mapOf("brand" to "samsung", "model" to "SM-S938B", "imei" to "350000000000000", "android_id" to "0123456789abcdef", "sim_operator" to "60301", "subscriber_id" to "603010000000000", "_profile" to "p0")
+        val r = Profiles.rerolled(base)
+        assertEquals("SM-S938B", r["model"])
+        assertNotEquals(base["imei"], r["imei"])
+        assertNotEquals(base["android_id"], r["android_id"])
+        assertTrue(r["subscriber_id"]!!.startsWith("60301"))
+        assertFalse(r.containsKey("_profile"))
+    }
+
+    @Test fun scriptsAreSafe() {
+        val s = Profiles.switchScript("com.example.app", "p0", "p1")
+        assertTrue(s.contains("P='com.example.app'"))
+        assertTrue(s.contains("/data/adb/mirage/sandbox/com.example.app"))
+        assertTrue(s.contains("MIRAGE_OK"))
+        assertFalse(Profiles.safe("com.x; rm -rf /", "p1"))
+        assertFalse(Profiles.safe("com.x", "../p1"))
+        try { Profiles.deleteScript("com.x", "p0"); throw AssertionError("p0 must not be deletable") } catch (_: IllegalArgumentException) {}
+        assertTrue(Profiles.deleteScript("com.x", "p3").contains("/com.x/p3"))
+    }
+}

@@ -2,6 +2,7 @@ package com.devicespoof.module
 
 import android.content.ContentResolver
 import android.os.Bundle
+import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.ConcurrentHashMap
 
@@ -15,6 +16,7 @@ import java.util.concurrent.ConcurrentHashMap
 object Status {
     const val BEAT = "mirage_beat:"
     const val READ = "mirage_status:"
+    const val EVENTS_READ = "mirage_events:"
 
     /** Spoof groups a process reports, in display order. */
     val GROUPS = listOf("build", "hw", "ids", "sim", "towers", "net", "location")
@@ -22,7 +24,36 @@ object Status {
     /** system_server side: process key -> beat JSON (with receive time). */
     private val beats = ConcurrentHashMap<String, String>()
 
-    fun isOurs(name: String?): Boolean = name != null && (name.startsWith(BEAT) || name.startsWith(READ))
+    fun isOurs(name: String?): Boolean = name != null && (name.startsWith(BEAT) || name.startsWith(READ) ||
+        name.startsWith(Monitor.EVENTS) || name.startsWith(EVENTS_READ))
+
+    // ---- live monitor ring (system_server): [seq, time, pkg, where, key, value, count]
+    private val ring = java.util.ArrayDeque<JSONArray>()
+    private var seq = 0L
+
+    fun addEvents(json: String) {
+        try {
+            val o = JSONObject(json)
+            val p = o.optString("p", "?")
+            val ev = o.optJSONArray("ev") ?: return
+            synchronized(ring) {
+                for (i in 0 until ev.length()) {
+                    val e = ev.optJSONArray(i) ?: continue
+                    seq++
+                    ring.addLast(JSONArray().put(seq).put(e.optLong(0)).put(p).put(e.optString(1)).put(e.optString(2)).put(e.optString(3)).put(e.optInt(4)))
+                    while (ring.size > 500) ring.removeFirst()
+                }
+            }
+        } catch (_: Throwable) {
+        }
+    }
+
+    /** Events newer than [since] (oldest first), with the newest seq. */
+    fun eventsSince(since: Long): String = synchronized(ring) {
+        val arr = JSONArray()
+        for (e in ring) if (e.optLong(0) > since) arr.put(e)
+        JSONObject().put("server", true).put("seq", seq).put("ev", arr).toString()
+    }
 
     /** system_server: answer a magic name. Returns the Bundle the provider call should return. */
     fun handle(name: String): Bundle {
@@ -30,6 +61,12 @@ object Status {
         if (name.startsWith(BEAT)) {
             store(name.substring(BEAT.length))
             out.putString("value", "ok")
+        } else if (name.startsWith(Monitor.EVENTS)) {
+            addEvents(name.substring(Monitor.EVENTS.length))
+            out.putString("value", "ok")
+        } else if (name.startsWith(EVENTS_READ)) {
+            val since = name.substring(EVENTS_READ.length).substringBefore(":").toLongOrNull() ?: 0L
+            out.putString("value", eventsSince(since))
         } else {
             out.putString("value", snapshot())
         }
@@ -101,4 +138,12 @@ object Status {
     } catch (_: Throwable) {
         null
     }
+}
+
+/** Mirage app: monitor events after [since]; null when system_server isn't answering. */
+fun Status.readEvents(cr: ContentResolver, since: Long): JSONObject? = try {
+    val raw = android.provider.Settings.Global.getString(cr, EVENTS_READ + since + ":" + System.nanoTime())
+    if (raw.isNullOrEmpty()) null else JSONObject(raw).takeIf { it.optBoolean("server") }
+} catch (_: Throwable) {
+    null
 }

@@ -63,6 +63,9 @@ object AutoScope {
         return r
     }
 
+    /** Puts one app in Mirage's scope (a sandbox profile was launched), whatever the switch says. */
+    fun ensure(ctx: Context, pkg: String): Result = run(ctx, listOf("+$pkg"), true)
+
     /** A newly installed app joins the scope. */
     fun addOne(ctx: Context, pkg: String): Result =
         if (!isOn(ctx) || pkg in excludes(ctx) || pkg == SpoofSchema.MODULE_PKG) Result(true, 0, 0, "")

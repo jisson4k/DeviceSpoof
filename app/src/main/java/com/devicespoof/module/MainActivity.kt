@@ -410,6 +410,20 @@ class MainActivity : Activity() {
         scopeCard.addView(scRow)
         page(TAB_APPS).addView(scopeCard)
 
+        val profCard = makeCard(null)
+        val pfRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val pfCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        pfCol.addView(TextView(this).apply {
+            text = T("应用配置 · 沙盒", "App profiles · sandbox"); textSize = 14f; setTextColor(WHITE); setTypeface(typeface, Typeface.BOLD)
+        })
+        pfCol.addView(TextView(this).apply {
+            text = T("一个应用多个账号，各自数据和身份", "Several accounts per app, each with its own data and ID"); textSize = 12f; setTextColor(MUTED)
+        })
+        pfRow.addView(pfCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        pfRow.addView(smallButton(T("管理", "Manage")) { showProfileApps() })
+        profCard.addView(pfRow)
+        page(TAB_APPS).addView(profCard)
+
         // ---- Settings: live status board ----
         buildSettingsPage(page(TAB_SETTINGS))
 
@@ -490,6 +504,351 @@ class MainActivity : Activity() {
         if (i == TAB_SETTINGS) startBoard() else stopBoard()
     }
 
+    // ------------------------------------------------------------------ sandbox profiles (per app)
+
+    /** The default profile's enabled fields, as saved. */
+    private fun savedDefaultFields(): LinkedHashMap<String, String> {
+        val m = LinkedHashMap<String, String>()
+        for (def in SpoofSchema.fields) {
+            if (prefs.getBoolean(SpoofSchema.onKey(def.key), false)) {
+                val v = (prefs.getString(SpoofSchema.valKey(def.key), "") ?: "").trim()
+                if (v.isNotEmpty()) m[def.key] = v
+            }
+        }
+        return m
+    }
+
+    /** Writes the default blob and every app blob from what is saved (no UI read) and publishes them. */
+    private fun publishSaved(): Boolean {
+        val sw = prefs.getBoolean(SpoofSchema.SYSTEM_KEY, false)
+        val defaultBlob = SpoofSchema.makeBlob(savedDefaultFields(), targets, sw)
+        val appJson = mapToJson(appBlobs())
+        prefs.edit().putStringSet(SpoofSchema.TARGETS_KEY, HashSet(targets))
+            .putString(SpoofSchema.BLOB_KEY, defaultBlob).putString(SpoofSchema.APP_BLOBS_KEY, appJson).commit()
+        return RemotePrefs.publish(defaultBlob, appJson)
+    }
+
+    /** Makes [id] the app's own profile in the hook config (fields + its id). */
+    private fun activateBlob(pkg: String, id: String) {
+        val f = LinkedHashMap(Profiles.fieldsOf(this, pkg, id) ?: Profiles.rerolled(savedDefaultFields()))
+        f["_profile"] = id
+        val map = appBlobs()
+        map[pkg] = SpoofSchema.makeBlob(f, targets)
+        prefs.edit().putString(SpoofSchema.APP_BLOBS_KEY, mapToJson(map)).commit()
+    }
+
+    /** First use: the app's current data and identity become profile "Main" (p0). */
+    private fun profilesInit(pkg: String): Profiles.AppProfiles {
+        Profiles.get(this, pkg)?.let { return it }
+        val own = appBlobs()[pkg]
+        val base = try {
+            val o = JSONObject(own ?: "").optJSONObject("fields")
+            val m = LinkedHashMap<String, String>()
+            if (o != null) { val it = o.keys(); while (it.hasNext()) { val k = it.next(); m[k] = o.optString(k) } }
+            m
+        } catch (_: Throwable) { LinkedHashMap() }
+        val fields = if (base.isEmpty()) savedDefaultFields() else base
+        val ap = Profiles.AppProfiles("p0", 1, listOf(Profiles.Profile("p0", T("主账号", "Main"))))
+        Profiles.put(this, pkg, ap)
+        Profiles.putFields(this, pkg, "p0", fields)
+        activateBlob(pkg, "p0")
+        if (targets.isNotEmpty() && pkg !in targets) targets.add(pkg)
+        publishSaved()
+        return ap
+    }
+
+    private fun showProfileApps() {
+        val pm = packageManager
+        val intent = Intent(Intent.ACTION_MAIN, null).addCategory(Intent.CATEGORY_LAUNCHER)
+        val withProfiles = Profiles.apps(this)
+        val apps = pm.queryIntentActivities(intent, 0).map { it.activityInfo }.distinctBy { it.packageName }
+            .filter { it.packageName != packageName }
+            .map { ai -> Triple(ai.packageName, ai.loadLabel(pm).toString(), ai) }
+            .sortedBy { (if (it.first in withProfiles) "0" else "1") + it.second.lowercase() }
+        val all = T("全部", "All")
+        val hasChip = T("有配置", "With profiles")
+        val items = apps.map { (pkg, label, ai) ->
+            val ap = Profiles.get(this, pkg)
+            PickerSheet.Item(
+                badge = label.take(1).uppercase(), title = label,
+                subtitle = if (ap != null) T("${ap.list.size} 个配置 · 当前 ", "${ap.list.size} profiles · using ") + (ap.list.firstOrNull { it.id == ap.active }?.name ?: ap.active) else pkg,
+                keywords = pkg, chip = if (ap != null) hasChip else "-", key = pkg, iconLoader = { ai.loadIcon(pm) },
+                onPick = { showProfiles(pkg, label) }
+            )
+        }
+        PickerSheet(this).show(T("应用配置 · 沙盒", "App profiles · sandbox"), T("搜索应用", "Search apps"), items, listOf(all, hasChip), all, all)
+    }
+
+    private fun profileSummary(f: Map<String, String>?): String {
+        if (f == null) return T("未设置", "not set")
+        val model = listOf(f["brand"], f["model"]).filter { !it.isNullOrEmpty() }.joinToString(" ")
+        val imei = f["imei"]?.takeLast(4)?.let { "IMEI …$it" }
+        val sim = f["sim_operator_name"]
+        return listOfNotNull(model.ifEmpty { null }, imei, sim).joinToString(" · ").ifEmpty { T("${f.size} 项", "${f.size} fields") }
+    }
+
+    /** Full-screen profile manager for one app: launch, edit, rename, delete, add. */
+    private fun showProfiles(pkg: String, label: String) {
+        if (!Profiles.safe(pkg)) { toast(T("不支持这个包名", "This package name isn't supported")); return }
+        profilesInit(pkg)
+        val dlg = android.app.Dialog(this, android.R.style.Theme_DeviceDefault_NoActionBar)
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(BG) }
+        root.setOnApplyWindowInsetsListener { v, insets ->
+            var t: Int; var b: Int
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                val i = insets.getInsets(android.view.WindowInsets.Type.systemBars() or android.view.WindowInsets.Type.displayCutout())
+                t = i.top; b = i.bottom
+            } else { t = insets.systemWindowInsetTop; b = insets.systemWindowInsetBottom }
+            v.setPadding(dp(14), dp(10) + t, dp(14), dp(10) + b)
+            insets
+        }
+        val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val icon = try { packageManager.getApplicationIcon(pkg) } catch (_: Throwable) { null }
+        if (icon != null) head.addView(android.widget.ImageView(this).apply { setImageDrawable(icon) },
+            LinearLayout.LayoutParams(dp(34), dp(34)).apply { rightMargin = dp(10) })
+        val hc = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        hc.addView(TextView(this).apply { text = label; textSize = 18f; setTextColor(WHITE); setTypeface(typeface, Typeface.BOLD) })
+        hc.addView(TextView(this).apply { text = T("每个配置 = 独立账号：自己的数据 + 自己的设备身份", "Each profile = its own account: own data + own device ID"); textSize = 11f; setTextColor(MUTED) })
+        head.addView(hc, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        head.addView(TextView(this).apply { text = "✕"; textSize = 18f; setTextColor(MUTED); setPadding(dp(12), dp(4), dp(4), dp(4)); setOnClickListener { dlg.dismiss() } })
+        root.addView(head)
+        val sv = ScrollView(this)
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(12), 0, dp(12)) }
+        sv.addView(list)
+        root.addView(sv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        val busy = TextView(this).apply { textSize = 12f; setTextColor(ACCENT_LIGHT); gravity = Gravity.CENTER; visibility = View.GONE; setPadding(0, dp(6), 0, dp(6)) }
+        root.addView(busy)
+
+        lateinit var render: () -> Unit
+        fun working(on: Boolean, msg: String = "") { busy.visibility = if (on) View.VISIBLE else View.GONE; busy.text = msg }
+
+        fun launch(id: String, open: Boolean) {
+            val ap = Profiles.get(this, pkg) ?: return
+            working(true, T("切换中… 应用会被关闭", "Switching… the app is closed for a moment"))
+            Thread {
+                var err: String? = null
+                if (id != ap.active) {
+                    val out = RootProps.runSu(Profiles.switchScript(pkg, ap.active, id))
+                    if (out == null) err = T("需要 root 权限", "Needs root")
+                    else if (!out.contains("MIRAGE_OK")) err = Regex("MIRAGE_ERR (.*)").find(out)?.groupValues?.get(1) ?: out.takeLast(120)
+                }
+                runOnUiThread {
+                    if (err == null) {
+                        Profiles.put(this, pkg, ap.copy(active = id))
+                        activateBlob(pkg, id)
+                        if (targets.isNotEmpty() && pkg !in targets) targets.add(pkg)
+                        publishSaved()
+                        refreshModeHints()
+                        if (editingApp == pkg) { loadSaved(); refreshHeader() }
+                    }
+                    working(false)
+                    render()
+                    if (err != null) { toast(T("切换失败：$err", "Switch failed: $err")); return@runOnUiThread }
+                    // the app must be in Mirage's scope to get the identity
+                    if (!AutoScope.isOn(this)) Thread { try { AutoScope.ensure(applicationContext, pkg) } catch (_: Throwable) {} }.start()
+                    if (open) {
+                        val li = packageManager.getLaunchIntentForPackage(pkg)
+                        if (li != null) { li.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); ui.postDelayed({ try { startActivity(li) } catch (_: Throwable) {} }, 600) }
+                    } else toast(T("已切换", "Switched"))
+                }
+            }.start()
+        }
+
+        render = {
+            list.removeAllViews()
+            val ap = Profiles.get(this, pkg)
+            for (p in ap?.list ?: emptyList()) {
+                val active = ap?.active == p.id
+                val card = makeCard(null)
+                val r1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+                r1.addView(TextView(this).apply { text = p.name; textSize = 15f; setTextColor(WHITE); setTypeface(typeface, Typeface.BOLD) },
+                    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                if (active) r1.addView(TextView(this).apply {
+                    text = T("使用中", "In use"); textSize = 11f; setTextColor(GREEN); setPadding(dp(8), dp(3), dp(8), dp(3))
+                    background = rounded(Color.parseColor("#163A2A"), 10)
+                })
+                card.addView(r1)
+                card.addView(TextView(this).apply {
+                    text = profileSummary(Profiles.fieldsOf(this@MainActivity, pkg, p.id)); textSize = 12f; setTextColor(MUTED); setPadding(0, dp(3), 0, dp(8))
+                    typeface = Typeface.MONOSPACE
+                })
+                val r2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                val lp = { LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(6) } }
+                r2.addView(makeButton(T("启动", "Launch"), primary = true) { launch(p.id, true) }.apply { textSize = 12f; minHeight = dp(36); minimumHeight = dp(36) }, lp())
+                if (active) r2.addView(smallButton(T("编辑", "Edit")) {
+                    dlg.dismiss(); selectTab(TAB_DEVICE); switchTo(pkg)
+                }, lp())
+                else r2.addView(smallButton(T("切换", "Switch")) { launch(p.id, false) }, lp())
+                r2.addView(smallButton(T("重命名", "Rename")) {
+                    val et = makeInput(p.name).apply { setText(p.name) }
+                    AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                        .setTitle(T("重命名", "Rename")).setView(et)
+                        .setPositiveButton("OK") { _, _ ->
+                            val n = et.text.toString().trim().take(40)
+                            val cur = Profiles.get(this, pkg)
+                            if (n.isNotEmpty() && cur != null) Profiles.put(this, pkg, cur.copy(list = cur.list.map { if (it.id == p.id) it.copy(name = n) else it }))
+                            render()
+                        }.setNegativeButton(T("取消", "Cancel"), null).show()
+                }, lp())
+                if (!active && p.id != "p0") r2.addView(smallButton(T("删除", "Delete")) {
+                    AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                        .setTitle(T("删除「${p.name}」？", "Delete «${p.name}»?"))
+                        .setMessage(T("这个配置的应用数据和身份会被永久删除。", "This profile's app data and identity are deleted for good."))
+                        .setPositiveButton(T("删除", "Delete")) { _, _ ->
+                            Thread {
+                                val out = RootProps.runSu(Profiles.deleteScript(pkg, p.id))
+                                runOnUiThread {
+                                    if (out?.contains("MIRAGE_OK") == true) {
+                                        val cur = Profiles.get(this, pkg)
+                                        if (cur != null) Profiles.put(this, pkg, cur.copy(list = cur.list.filter { it.id != p.id }))
+                                        Profiles.putFields(this, pkg, p.id, null)
+                                    } else toast(T("需要 root 权限", "Needs root"))
+                                    render()
+                                }
+                            }.start()
+                        }.setNegativeButton(T("取消", "Cancel"), null).show()
+                }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                card.addView(r2)
+                list.addView(card)
+            }
+        }
+
+        root.addView(makeButton(T("＋ 新配置（新账号 + 新身份）", "+ New profile (new account + new ID)"), primary = false) {
+            val cur = Profiles.get(this, pkg) ?: return@makeButton
+            val next = Profiles.added(cur, T("配置 ", "Profile ") + (cur.list.size + 1))
+            val id = next.list.last().id
+            Profiles.put(this, pkg, next)
+            Profiles.putFields(this, pkg, id, Profiles.rerolled(Profiles.fieldsOf(this, pkg, cur.active) ?: savedDefaultFields()))
+            render()
+            toast(T("已添加：启动后是全新的账号", "Added: it starts as a fresh install"))
+        }.apply { minHeight = dp(46); minimumHeight = dp(46) })
+
+        render()
+        dlg.setContentView(root)
+        dlg.window?.let { w ->
+            w.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(BG))
+            w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            try {
+                w.statusBarColor = Color.TRANSPARENT; w.navigationBarColor = Color.TRANSPARENT
+                if (android.os.Build.VERSION.SDK_INT >= 30) w.setDecorFitsSystemWindows(false)
+                else {
+                    @Suppress("DEPRECATION")
+                    w.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                }
+            } catch (_: Throwable) {}
+        }
+        dlg.show()
+        root.requestApplyInsets()
+    }
+
+    // ------------------------------------------------------------------ Settings: live monitor
+
+    private lateinit var monBox: LinearLayout
+    private lateinit var monChips: LinearLayout
+    private lateinit var monPauseBtn: Button
+    private var monSince = 0L
+    private var monPaused = false
+    private var monFilter: String? = null
+    /** newest first: [time, pkg, where, key, value, count] */
+    private val monEvents = java.util.ArrayDeque<org.json.JSONArray>()
+    private val monCounts = LinkedHashMap<String, Int>()
+
+    private fun buildMonitorCard(p: LinearLayout) {
+        val card = makeCard(null)
+        val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        head.addView(TextView(this).apply {
+            text = T("实时监控", "Live monitor"); textSize = 15f; setTextColor(WHITE); setTypeface(typeface, Typeface.BOLD)
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        monPauseBtn = smallButton(T("暂停", "Pause")) {
+            monPaused = !monPaused
+            monPauseBtn.text = if (monPaused) T("继续", "Resume") else T("暂停", "Pause")
+        }
+        head.addView(monPauseBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(6) })
+        head.addView(smallButton(T("清空", "Clear")) { monEvents.clear(); monCounts.clear(); renderMonitor() })
+        card.addView(head)
+        card.addView(TextView(this).apply {
+            text = T("应用读取了什么，Mirage 给了什么", "What each app read, and what Mirage gave it"); textSize = 11f; setTextColor(MUTED); setPadding(0, dp(2), 0, dp(6))
+        })
+        val hs = android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
+        monChips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        hs.addView(monChips)
+        card.addView(hs)
+        monBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(6), 0, 0) }
+        card.addView(monBox)
+        p.addView(card)
+        renderMonitor()
+    }
+
+    private fun pollMonitor() {
+        if (monPaused || !::monBox.isInitialized) return
+        val since = monSince
+        Thread {
+            val r = Status.readEvents(contentResolver, since)
+            runOnUiThread {
+                if (r == null) return@runOnUiThread
+                val ev = r.optJSONArray("ev") ?: org.json.JSONArray()
+                for (i in 0 until ev.length()) {
+                    val e = ev.optJSONArray(i) ?: continue
+                    // [seq, time, pkg, where, key, value, count]
+                    val row = org.json.JSONArray().put(e.optLong(1)).put(e.optString(2)).put(e.optString(3)).put(e.optString(4)).put(e.optString(5)).put(e.optInt(6))
+                    monEvents.addFirst(row)
+                    monCounts[e.optString(2)] = (monCounts[e.optString(2)] ?: 0) + e.optInt(6)
+                    while (monEvents.size > 300) monEvents.removeLast()
+                }
+                monSince = r.optLong("seq", monSince)
+                if (ev.length() > 0 || since == 0L) renderMonitor()
+            }
+        }.start()
+    }
+
+    private fun fieldLabel(key: String): String = SpoofSchema.fields.firstOrNull { it.key == key }?.label ?: key
+
+    private fun renderMonitor() {
+        if (!::monBox.isInitialized) return
+        val labels = labelCache ?: appLabelMap().also { labelCache = it }
+        monChips.removeAllViews()
+        fun chip(text: String, key: String?) {
+            val on = monFilter == key
+            monChips.addView(TextView(this).apply {
+                this.text = text; textSize = 12f; setPadding(dp(12), dp(6), dp(12), dp(6))
+                setTextColor(if (on) Color.WHITE else MUTED)
+                background = if (on) rounded(ACCENT, 14) else rounded(CARD, 14, BORDER)
+                setOnClickListener { monFilter = key; renderMonitor() }
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(6) })
+        }
+        chip(T("全部", "All") + " " + monCounts.values.sum(), null)
+        for ((p, n) in monCounts.entries.sortedByDescending { it.value }.take(12)) chip((labels[p] ?: p.substringAfterLast('.')) + " " + n, p)
+        monBox.removeAllViews()
+        val shown = monEvents.filter { monFilter == null || it.optString(1) == monFilter }.take(80)
+        if (shown.isEmpty()) {
+            monBox.addView(TextView(this).apply {
+                text = if (lastStatus == null) T("系统框架钩子未运行，监控需要它", "The monitor needs the System framework hooks running")
+                else T("打开一个作用域内的应用，它读取的内容会实时出现在这里", "Open an app in scope; what it reads shows up here live")
+                textSize = 12f; setTextColor(MUTED); setPadding(0, dp(8), 0, dp(8))
+            })
+            return
+        }
+        val fmt = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US)
+        for (e in shown) {
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(5), 0, dp(5)) }
+            row.addView(iconView("ic_m_check_circle", "✓", 16, GREEN).apply { (layoutParams as LinearLayout.LayoutParams).rightMargin = dp(8) })
+            val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            val p = e.optString(1)
+            val n = e.optInt(5)
+            col.addView(TextView(this).apply {
+                text = (labels[p] ?: p) + " · " + fieldLabel(e.optString(3)) + (if (n > 1) "  ×$n" else "")
+                textSize = 12f; setTextColor(WHITE); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+            })
+            col.addView(TextView(this).apply {
+                text = e.optString(2) + " → " + e.optString(4)
+                textSize = 11f; setTextColor(MUTED); typeface = Typeface.MONOSPACE; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+            })
+            row.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            row.addView(TextView(this).apply { text = fmt.format(java.util.Date(e.optLong(0))); textSize = 10f; setTextColor(MUTED) })
+            monBox.addView(row)
+        }
+    }
+
     // ------------------------------------------------------------------ Settings: live status board
 
     private var boardRunning = false
@@ -510,6 +869,8 @@ class MainActivity : Activity() {
         card.addView(boardBox)
         p.addView(card)
 
+        buildMonitorCard(p)
+
         val about = makeCard(null)
         about.addView(TextView(this).apply {
             text = T("关于", "About"); textSize = 14f; setTextColor(WHITE); setTypeface(typeface, Typeface.BOLD)
@@ -529,6 +890,7 @@ class MainActivity : Activity() {
         override fun run() {
             if (!boardRunning) return
             pollBoard()
+            pollMonitor()
             ui.postDelayed(this, 2000)
         }
     }
@@ -1050,6 +1412,11 @@ class MainActivity : Activity() {
 
         val map = appBlobs()
         if (pkg != null) {
+            // Sandbox profile in use: keep its identity with the profile and tag the blob with its id
+            Profiles.get(this, pkg)?.let { ap ->
+                Profiles.putFields(this, pkg, ap.active, fieldMap)
+                fieldMap["_profile"] = ap.active
+            }
             map[pkg] = SpoofSchema.makeBlob(fieldMap, targets)
         }
         val appJson = mapToJson(map)

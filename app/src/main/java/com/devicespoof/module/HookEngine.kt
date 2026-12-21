@@ -192,13 +192,116 @@ class HookEngine(
             hookLocale()
         }
         inGroup("hw") { hookHardware() }
+        if (fields["_profile"] != null) inGroup("ids") { hookKeystore() }
+    }
+
+    // ------------------------------------------------------------------ sandbox: keystore per profile
+
+    /**
+     * Each sandbox profile of an app sees only its own Android Keystore keys: every alias the app
+     * uses gets a per-profile prefix, and aliases() lists only that profile's keys. The first
+     * profile ("p0", the app's original data) keeps the real aliases and never sees the others'.
+     */
+    private fun hookKeystore() {
+        val prof = fields["_profile"]?.takeIf { it.isNotEmpty() } ?: return
+        val mine = if (prof == "p0") "" else "mirage_${prof}_"
+        fun android(ks: Any?): Boolean = try { (ks as? java.security.KeyStore)?.type == "AndroidKeyStore" } catch (_: Throwable) { false }
+        fun wrap(a: String): String = if (mine.isEmpty() || a.startsWith(mine)) a else mine + a
+        fun visible(a: String): Boolean = if (mine.isEmpty()) !a.startsWith("mirage_p") else a.startsWith(mine)
+        fun unwrap(a: String): String = if (mine.isNotEmpty() && a.startsWith(mine)) a.substring(mine.length) else a
+        val aliasFirst = setOf("getKey", "getCertificateChain", "getCertificate", "getCreationDate", "setKeyEntry",
+            "setCertificateEntry", "deleteEntry", "containsAlias", "isKeyEntry", "isCertificateEntry", "getEntry", "setEntry", "entryInstanceOf")
+        val ksc = java.security.KeyStore::class.java
+        for (m in ksc.declaredMethods) {
+            if (m.name !in aliasFirst || m.parameterTypes.isEmpty() || m.parameterTypes[0] != String::class.java) continue
+            hookOne(m, object : XposedInterface.Hooker {
+                override fun intercept(chain: XposedInterface.Chain): Any? {
+                    if (!android(chain.thisObject) || mine.isEmpty()) return chain.proceed()
+                    val a = chain.args.toTypedArray()
+                    val alias = a[0] as? String ?: return chain.proceed()
+                    a[0] = wrap(alias)
+                    return chain.proceed(a)
+                }
+            })
+        }
+        try {
+            hookOne(ksc.getDeclaredMethod("aliases"), object : XposedInterface.Hooker {
+                override fun intercept(chain: XposedInterface.Chain): Any? {
+                    val r = chain.proceed()
+                    if (!android(chain.thisObject)) return r
+                    val e = r as? java.util.Enumeration<*> ?: return r
+                    val out = ArrayList<String>()
+                    while (e.hasMoreElements()) { val s = e.nextElement() as? String ?: continue; if (visible(s)) out.add(unwrap(s)) }
+                    return java.util.Collections.enumeration(out)
+                }
+            })
+            hookOne(ksc.getDeclaredMethod("size"), object : XposedInterface.Hooker {
+                override fun intercept(chain: XposedInterface.Chain): Any? {
+                    if (!android(chain.thisObject)) return chain.proceed()
+                    val ks = chain.thisObject as java.security.KeyStore
+                    return try { java.util.Collections.list(ks.aliases()).size } catch (_: Throwable) { chain.proceed() }
+                }
+            })
+            hookOne(ksc.getDeclaredMethod("getCertificateAlias", java.security.cert.Certificate::class.java), object : XposedInterface.Hooker {
+                override fun intercept(chain: XposedInterface.Chain): Any? {
+                    val r = chain.proceed()
+                    if (!android(chain.thisObject)) return r
+                    val s = r as? String ?: return r
+                    return if (visible(s)) unwrap(s) else null
+                }
+            })
+        } catch (t: Throwable) {
+            warn("keystore aliases hook", t)
+        }
+        // Keys generated straight from a spec carry the alias in KeyGenParameterSpec
+        if (mine.isNotEmpty()) try {
+            val b = Class.forName("android.security.keystore.KeyGenParameterSpec\$Builder")
+            for (c in b.declaredConstructors) {
+                if (c.parameterTypes.isEmpty() || c.parameterTypes[0] != String::class.java) continue
+                hookOne(c, object : XposedInterface.Hooker {
+                    override fun intercept(chain: XposedInterface.Chain): Any? {
+                        val a = chain.args.toTypedArray()
+                        val alias = a[0] as? String ?: return chain.proceed()
+                        a[0] = wrap(alias)
+                        return chain.proceed(a)
+                    }
+                })
+            }
+        } catch (t: Throwable) {
+            warn("KeyGenParameterSpec hook", t)
+        }
     }
 
     // ------------------------------------------------------------------ Hook 工具
 
+    /** Set by the app process (not system processes): every fake an app is served goes to the live monitor. */
+    var monitorPkg: String? = null
+    private val fakeValues: Map<String, String> by lazy {
+        val m = HashMap<String, String>()
+        for ((k, v) in fields) if (!k.startsWith("_") && v.length >= 2) m[v] = k
+        m
+    }
+
+    private fun watched(exec: Executable, inner: XposedInterface.Hooker): XposedInterface.Hooker {
+        val pkg = monitorPkg ?: return inner
+        val where = "${exec.declaringClass?.simpleName}.${exec.name}"
+        return object : XposedInterface.Hooker {
+            override fun intercept(chain: XposedInterface.Chain): Any? {
+                val r = inner.intercept(chain)
+                try {
+                    val s = when (r) { is String -> r; is Number -> r.toString(); is CharSequence -> r.toString(); else -> null }
+                    val key = if (s != null) fakeValues[s] else null
+                    if (key != null) Monitor.record(pkg, where, key, s!!)
+                } catch (_: Throwable) {
+                }
+                return r
+            }
+        }
+    }
+
     private fun hookOne(exec: Executable, hooker: XposedInterface.Hooker) {
         try {
-            api.hook(exec).intercept(hooker)
+            api.hook(exec).intercept(watched(exec, hooker))
             mark(true)
         } catch (t: Throwable) {
             mark(false, "${exec.declaringClass?.simpleName}.${exec.name}")
