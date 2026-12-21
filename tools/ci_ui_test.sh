@@ -47,7 +47,7 @@ tap 'Apps'; alive; dump; need 'System-wide'; need 'All apps in scope'; need 'Tar
 if grep -q 'Manage' ui.xml; then echo 'FAIL: old Manage card'; exit 1; fi
 echo "OK apps tab"
 tap 'Choose'; alive; dump; need 'Done'; need 'Select shown'
-tapfirst; alive; dump; tap 'Done'; alive; dump; need 'Default identity'; echo "OK target picker + faked app list"
+tapfirst; alive; dump; tap 'Done · 1'; alive; dump; need 'Default identity'; echo "OK target picker + faked app list"
 tap 'Default identity'; alive; dump; need 'Main'; need 'Launch'; need 'Home'
 tap '+ New profile (new account + new ID)'; alive; dump; need 'New profile name'
 tap 'OK'; alive; dump
