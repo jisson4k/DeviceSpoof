@@ -8,4 +8,4 @@
 .externalNativeBuild
 .cxx
 local.properties
-app/build
+app/buildapp/src/main/res/drawable/logo_*.xml

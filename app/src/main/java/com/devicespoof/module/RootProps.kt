@@ -161,7 +161,7 @@ done
     }
 
     /** Runs [script] as root; null when su is missing or was denied. */
-    private fun runSu(script: String): String? = try {
+    internal fun runSu(script: String): String? = try {
         val p = ProcessBuilder("su").redirectErrorStream(true).start()
         p.outputStream.bufferedWriter().use { it.write(script); it.write("\nexit\n") }
         val text = p.inputStream.bufferedReader().readText()

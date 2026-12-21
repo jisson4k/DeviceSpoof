@@ -39,7 +39,15 @@ class PickerSheet(private val act: Activity) {
         val chip: String? = null,
         val selected: Boolean = false,
         val children: List<Item> = emptyList(),
-        val onPick: (() -> Unit)? = null
+        val onPick: (() -> Unit)? = null,
+        /** Brand logo (white vector) shown instead of the letter badge. */
+        val iconRes: Int = 0,
+        /** Letter badge colour when there is no logo. */
+        val badgeColor: Int? = null,
+        /** App icon, loaded lazily (target-app lists). */
+        val iconLoader: (() -> android.graphics.drawable.Drawable?)? = null,
+        /** Identity in multi-select mode (package name). */
+        val key: String = ""
     )
 
     private val BG = Color.parseColor("#14171D")
@@ -57,8 +65,16 @@ class PickerSheet(private val act: Activity) {
         cornerRadius = dp(r).toFloat(); setColor(color); if (stroke != null) setStroke(dp(1), stroke)
     }
 
-    /** [allChip], when given, is the chip that shows every row (e.g. "All"). */
-    fun show(title: String, hint: String, items: List<Item>, chips: List<String> = emptyList(), startChip: String? = null, allChip: String? = null) {
+    /**
+     * [allChip], when given, is the chip that shows every row (e.g. "All").
+     * Multi-select: pass [picked] (keys ticked at start) and [onDone]; rows toggle instead of closing,
+     * a bottom bar offers Clear, Select shown and Done. [pickedChip] names the chip that shows only ticked rows.
+     */
+    fun show(title: String, hint: String, items: List<Item>, chips: List<String> = emptyList(), startChip: String? = null, allChip: String? = null,
+             picked: Set<String>? = null, onDone: ((Set<String>) -> Unit)? = null, pickedChip: String? = null) {
+        val multi = picked != null && onDone != null
+        val ticks = LinkedHashSet<String>(picked ?: emptySet())
+        val iconCache = HashMap<String, android.graphics.drawable.Drawable?>()
         val dlg = Dialog(act, android.R.style.Theme_DeviceDefault_NoActionBar)
         val root = LinearLayout(act).apply {
             orientation = LinearLayout.VERTICAL
@@ -150,40 +166,81 @@ class PickerSheet(private val act: Activity) {
                 val line = LinearLayout(act).apply {
                     orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
                     setPadding(dp(if (r.child) 44 else 10), dp(9), dp(10), dp(9))
-                    background = if (it.selected) round(SEL, 12) else null
+                    val on = if (multi) it.key in ticks else it.selected
+                    background = if (on) round(SEL, 12) else null
                 }
                 if (!r.child) {
-                    val badge = TextView(act).apply {
-                        text = it.badge; gravity = Gravity.CENTER
-                        val emoji = it.badge.codePointAt(0) > 0x2000
-                        textSize = if (emoji) 22f else 15f
-                        setTextColor(WHITE); setTypeface(typeface, Typeface.BOLD)
-                        background = if (emoji) null else round(CARD, 10, BORDER)
+                    val icon = if (it.iconLoader != null) iconCache.getOrPut(it.key) { try { it.iconLoader?.invoke() } catch (_: Throwable) { null } } else null
+                    val badge: View = when {
+                        icon != null -> android.widget.ImageView(act).apply {
+                            setImageDrawable(icon); scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                        }
+                        it.iconRes != 0 -> android.widget.ImageView(act).apply {
+                            setImageResource(it.iconRes); setColorFilter(WHITE)
+                            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                            setPadding(dp(8), dp(8), dp(8), dp(8)); background = round(CARD, 10, BORDER)
+                        }
+                        else -> TextView(act).apply {
+                            text = it.badge; gravity = Gravity.CENTER
+                            val emoji = it.badge.isNotEmpty() && it.badge.codePointAt(0) > 0x2000
+                            textSize = if (emoji) 22f else 15f
+                            setTextColor(WHITE); setTypeface(typeface, Typeface.BOLD)
+                            background = when {
+                                emoji -> null
+                                it.badgeColor != null -> round(it.badgeColor ?: CARD, 10)
+                                else -> round(CARD, 10, BORDER)
+                            }
+                        }
                     }
                     line.addView(badge, LinearLayout.LayoutParams(dp(38), dp(38)).apply { rightMargin = dp(12) })
                 }
                 val col = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
                 col.addView(TextView(act).apply {
                     text = it.title; textSize = if (r.child) 14f else 15f
-                    setTextColor(if (it.selected) ACCENT_LIGHT else WHITE)
-                    if (it.selected) setTypeface(typeface, Typeface.BOLD)
+                    val on = if (multi) it.key in ticks else it.selected
+                    setTextColor(if (on) ACCENT_LIGHT else WHITE)
+                    if (on) setTypeface(typeface, Typeface.BOLD)
                 })
                 if (it.subtitle.isNotEmpty()) col.addView(TextView(act).apply {
                     text = it.subtitle; textSize = 12f; setTextColor(MUTED)
                 })
                 line.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                 val tail = when {
+                    multi -> if (it.key in ticks) "●" else "○"
                     it.selected && it.children.isEmpty() -> "✓"
                     it.children.isNotEmpty() -> if (openItem === it) "⌃" else "⌄"
                     else -> ""
                 }
                 if (tail.isNotEmpty()) line.addView(TextView(act).apply {
-                    text = tail; textSize = 16f; setTextColor(if (it.selected) ACCENT else MUTED)
+                    text = tail; textSize = if (multi) 20f else 16f
+                    setTextColor(if ((multi && it.key in ticks) || (!multi && it.selected)) ACCENT else MUTED)
                 })
                 return line
             }
         }
         list.adapter = adapter
+
+        // multi-select bottom bar: Clear · Select shown · Done
+        var doneBtn: TextView? = null
+        if (multi) {
+            val bar = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(8), 0, dp(4)) }
+            fun barBtn(label: String, primary: Boolean, click: () -> Unit) = TextView(act).apply {
+                text = label; textSize = 14f; gravity = Gravity.CENTER
+                setTextColor(if (primary) Color.WHITE else WHITE); setTypeface(typeface, Typeface.BOLD)
+                setPadding(dp(12), dp(12), dp(12), dp(12))
+                background = if (primary) round(ACCENT, 12) else round(CARD, 12, BORDER)
+                setOnClickListener { click() }
+            }
+            bar.addView(barBtn(T("清空", "Clear"), false) { ticks.clear(); rebuild() },
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(6) })
+            bar.addView(barBtn(T("全选显示的", "Select shown"), false) {
+                rows.filter { !it.child }.forEach { ticks.add(it.item.key) }; rebuild()
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(6) })
+            val d = barBtn(T("完成", "Done"), true) { onDone?.invoke(LinkedHashSet(ticks)); dlg.dismiss() }
+            doneBtn = d
+            bar.addView(d, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.2f))
+            root.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
 
         rebuild = {
             val parts = query.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
@@ -194,7 +251,13 @@ class PickerSheet(private val act: Activity) {
             }
             rows.clear()
             // While searching, chips don't filter: a search covers everything
-            val pool = items.filter { parts.isNotEmpty() || chip == null || chip == allChip || it.chip == null || it.chip == chip }
+            val pool = items.filter {
+                when {
+                    parts.isNotEmpty() || chip == null || chip == allChip -> true
+                    multi && chip == pickedChip -> it.key in ticks
+                    else -> it.chip == null || it.chip == chip || it.chip.split("|").contains(chip)
+                }
+            }
             for (it in pool) {
                 val childHits = it.children.filter { c -> matches(c, parts) }
                 if (!matches(it, parts) && childHits.isEmpty()) continue
@@ -203,13 +266,19 @@ class PickerSheet(private val act: Activity) {
                 if (open) for (c in (if (matches(it, parts)) it.children else childHits)) rows.add(Row(c, true))
             }
             val parents = rows.count { !it.child }
-            countTv.text = T("$parents 项", "$parents shown")
+            countTv.text = if (multi) T("$parents 项 · 已选 ${ticks.size}", "$parents shown · ${ticks.size} ticked") else T("$parents 项", "$parents shown")
+            doneBtn?.text = T("完成 · ${ticks.size}", "Done · ${ticks.size}")
             empty.visibility = if (rows.isEmpty()) View.VISIBLE else View.GONE
             adapter.notifyDataSetChanged()
         }
 
         list.setOnItemClickListener { _, _, position, _ ->
             val r = rows[position]
+            if (multi) {
+                val k = r.item.key
+                if (!ticks.add(k)) ticks.remove(k)
+                rebuild(); return@setOnItemClickListener
+            }
             if (!r.child && r.item.children.isNotEmpty()) {
                 // one carrier only: pick it straight away
                 if (r.item.children.size == 1) {

@@ -198,6 +198,7 @@ class MainActivity : Activity() {
     private val summaryRefreshers = ArrayList<() -> Unit>()
     private lateinit var systemHint: TextView
     private lateinit var scopeHint: TextView
+    private lateinit var autoScopeHint: TextView
 
     private fun v(key: String): String = rows[key]?.let { if (it.check.isChecked) it.edit.text.toString().trim() else "" }.orEmpty()
 
@@ -270,6 +271,28 @@ class MainActivity : Activity() {
         }
         sysRow.addView(systemSwitch)
         sysCard.addView(sysRow)
+        // all apps in scope (root): hooks reach every app, nothing to tick in LSPosed
+        val asRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(10), 0, 0) }
+        val asCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        asCol.addView(TextView(this).apply {
+            text = T("全部应用加入作用域", "All apps in scope"); textSize = 14f; setTextColor(WHITE); setTypeface(typeface, Typeface.BOLD)
+        })
+        autoScopeHint = TextView(this).apply { textSize = 12f; setTextColor(MUTED) }
+        asCol.addView(autoScopeHint)
+        asRow.addView(asCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        asRow.addView(smallButton(T("保持真实", "Leave real")) { showExcludeDialog() },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(8) })
+        asRow.addView(android.widget.Switch(this).apply {
+            isChecked = AutoScope.isOn(this@MainActivity)
+            thumbTintList = ColorStateList(arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()), intArrayOf(ACCENT, MUTED))
+            trackTintList = ColorStateList(arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()), intArrayOf(ACCENT_LIGHT, BORDER))
+            setOnCheckedChangeListener { _, on ->
+                prefs.edit().putBoolean(AutoScope.ON_KEY, on).commit()
+                refreshModeHints()
+                runAutoScope()
+            }
+        })
+        sysCard.addView(asRow)
         box.addView(sysCard)
 
         // ---- device + quick actions ----
@@ -441,6 +464,10 @@ class MainActivity : Activity() {
         if (!::systemHint.isInitialized) return
         val on = systemSwitch.isChecked
         systemHint.text = if (on) T("所有应用，无需勾选", "Every app, no ticks needed") else T("仅勾选的应用", "Only the apps you tick")
+        if (::autoScopeHint.isInitialized) {
+            val ex = AutoScope.excludes(this).size
+            autoScopeHint.text = if (AutoScope.isOn(this)) T("已开 · $ex 个保持真实", "On · $ex left real") else T("关 · 只用 LSPosed 里勾选的", "Off · LSPosed ticks only")
+        }
         scopeHint.text = when {
             on && targets.isEmpty() -> T("全局已覆盖所有应用", "All apps (system-wide)")
             on -> T("全部应用 · ${targets.size} 个可单独配置", "All apps · ${targets.size} can have own profile")
@@ -1109,6 +1136,8 @@ class MainActivity : Activity() {
                 val hw = listOf(m.socModel, m.ramGb.let { if (it.isEmpty()) "" else "${it} GB" }).filter { it.isNotEmpty() }.joinToString(" · ")
                 items.add(PickerSheet.Item(
                     badge = g.en.take(1).uppercase(),
+                    iconRes = Logos.res(this, m.brand, g.en),
+                    badgeColor = Logos.color(m.brand, g.en),
                     title = m.name,
                     subtitle = listOf(m.model.takeIf { it != m.name } ?: m.device, hw).filter { it.isNotEmpty() }.joinToString(" · ") + os,
                     keywords = listOf(m.model, m.device, m.product, m.brand, m.manufacturer, g.name, g.en, m.socModel, m.gpu).joinToString(" "),
@@ -1271,128 +1300,87 @@ class MainActivity : Activity() {
         val pm = packageManager
         val intent = Intent(Intent.ACTION_MAIN, null).addCategory(Intent.CATEGORY_LAUNCHER)
         val apps = pm.queryIntentActivities(intent, 0)
-            .map { it.activityInfo.packageName to it.loadLabel(pm).toString() }
-            .distinctBy { it.first }
-            .filter { it.first != packageName }
+            .map { it.activityInfo }
+            .distinctBy { it.packageName }
+            .filter { it.packageName != packageName }
+            .map { ai -> Triple(ai.packageName, ai.loadLabel(pm).toString(), ai) }
             .sortedBy { it.second.lowercase() }
-
         if (apps.isEmpty()) {
             toast(T("没有找到可选择的已安装应用", "No installed apps found"))
             return
         }
-
-        // 记录每个应用的勾选状态（按包名），搜索过滤不会丢状态
-        val checked = HashMap<String, Boolean>()
-        apps.forEach { checked[it.first] = targets.contains(it.first) }
-
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(10), dp(20), 0)
+        val all = T("全部", "All")
+        val pickedChip = T("已选", "Picked")
+        val ownChip = T("单独配置", "Own profile")
+        val own = appBlobs().keys
+        val items = apps.map { (pkg, label, ai) ->
+            PickerSheet.Item(
+                badge = label.take(1).uppercase(), title = label,
+                subtitle = if (pkg in own) "$pkg · " + T("单独配置", "own profile") else pkg,
+                keywords = pkg, chip = if (pkg in own) ownChip else "-", key = pkg,
+                iconLoader = { ai.loadIcon(pm) }
+            )
         }
-        val search = makeInput(T("输入应用名或包名模糊搜索", "Search by app name or package"))
-        val countTv = TextView(this).apply {
-            textSize = 12f
-            setTextColor(MUTED)
-            setPadding(dp(2), dp(8), 0, 0)
-        }
-        fun updateCount() {
-            countTv.text = T("已勾选 ${checked.values.count { it }} 个应用", "${checked.values.count { it }} apps ticked")
-        }
-        updateCount()
-
-        val listView = ListView(this).apply { divider = null }
-        box.addView(search)
-        box.addView(countTv)
-        box.addView(listView, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, dp(380)
-        ).apply { topMargin = dp(4) })
-
-        val filtered = ArrayList<Pair<String, String>>(apps)
-        val adapter = object : BaseAdapter() {
-            override fun getCount(): Int = filtered.size
-            override fun getItem(position: Int): Any = filtered[position]
-            override fun getItemId(position: Int): Long = position.toLong()
-            override fun getView(position: Int, convertView: View?, parent: ViewGroup?): View {
-                val (pkg, label) = filtered[position]
-                val row = LinearLayout(this@MainActivity).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                    setPadding(dp(4), dp(10), dp(4), dp(10))
-                }
-                val cb = CheckBox(this@MainActivity).apply {
-                    isChecked = checked[pkg] == true
-                    buttonTintList = ColorStateList.valueOf(ACCENT)
-                    isClickable = false
-                    isFocusable = false
-                }
-                val col = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL }
-                col.addView(TextView(this@MainActivity).apply {
-                    text = label
-                    textSize = 15f
-                    setTextColor(WHITE)
-                })
-                col.addView(TextView(this@MainActivity).apply {
-                    text = pkg
-                    textSize = 11f
-                    setTextColor(MUTED)
-                })
-                if (appBlobs().containsKey(pkg)) {
-                    col.addView(TextView(this@MainActivity).apply {
-                        text = T("已单独配置", "Own profile")
-                        textSize = 11f
-                        setTextColor(ACCENT_LIGHT)
-                    })
-                }
-                row.addView(cb, LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { rightMargin = dp(8) })
-                row.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                return row
-            }
-        }
-        listView.adapter = adapter
-
-        search.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-            override fun afterTextChanged(s: Editable?) {
-                val q = s?.toString()?.trim()?.lowercase().orEmpty()
-                filtered.clear()
-                if (q.isEmpty()) {
-                    filtered.addAll(apps)
-                } else {
-                    val parts = q.split(Regex("\\s+")).filter { it.isNotEmpty() }
-                    for (app in apps) {
-                        val hay = (app.second + " " + app.first).lowercase()
-                        if (parts.all { hay.contains(it) }) filtered.add(app)
-                    }
-                }
-                adapter.notifyDataSetChanged()
-            }
-        })
-
-        listView.setOnItemClickListener { _, _, position, _ ->
-            val pkg = filtered[position].first
-            checked[pkg] = !(checked[pkg] ?: false)
-            adapter.notifyDataSetChanged()
-            updateCount()
-        }
-
-        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-            .setTitle(T("选择生效应用（${apps.size} 个可安装应用）", "Choose target apps (${apps.size} installed)"))
-            .setView(box)
-            .setPositiveButton(T("确定", "OK")) { _, _ ->
-                targets.clear()
-                apps.forEach { app -> if (checked[app.first] == true) targets.add(app.first) }
+        PickerSheet(this).show(
+            T("生效应用", "Target apps"), T("搜索应用名或包名", "Search app or package"),
+            items, listOf(all, pickedChip, ownChip), all, all,
+            picked = LinkedHashSet(targets.filter { t -> apps.any { it.first == t } }),
+            onDone = { set ->
+                targets.clear(); targets.addAll(set)
                 refreshTargetBtn()
-                toast(T("已选择 ${targets.size} 个应用，记得点「保存并应用」", "${targets.size} apps picked; remember to tap «Save & apply»"))
+                toast(T("已选择 ${targets.size} 个应用，点「保存并应用」", "${targets.size} apps picked · tap Save"))
+            },
+            pickedChip = pickedChip
+        )
+    }
+
+    /** Apps Mirage leaves real while "All apps in scope" is on (every installed package, system ones too). */
+    private fun showExcludeDialog() {
+        val pm = packageManager
+        @Suppress("DEPRECATION")
+        val pkgs = (try { pm.getInstalledApplications(0) } catch (_: Throwable) { emptyList() })
+            .filter { it.packageName != packageName && it.packageName !in AutoScope.FIXED }
+            .map { ai -> Triple(ai.packageName, ai.loadLabel(pm).toString(), ai) }
+            .sortedBy { it.second.lowercase() }
+        val all = T("全部", "All")
+        val pickedChip = T("保持真实", "Left real")
+        val userChip = T("用户应用", "User")
+        val sysChip = T("系统应用", "System")
+        val items = pkgs.map { (pkg, label, ai) ->
+            val sys = (ai.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0
+            PickerSheet.Item(
+                badge = label.take(1).uppercase(), title = label, subtitle = pkg, keywords = pkg,
+                chip = if (sys) sysChip else userChip, key = pkg, iconLoader = { ai.loadIcon(pm) }
+            )
+        }
+        PickerSheet(this).show(
+            T("保持真实的应用", "Leave these real"), T("搜索应用名或包名", "Search app or package"),
+            items, listOf(all, pickedChip, userChip, sysChip), pickedChip, all,
+            picked = AutoScope.excludes(this),
+            onDone = { set ->
+                prefs.edit().putStringSet(AutoScope.EXCLUDE_KEY, HashSet(set)).apply()
+                refreshModeHints()
+                if (AutoScope.isOn(this)) runAutoScope()
+            },
+            pickedChip = pickedChip
+        )
+    }
+
+    /** Applies "All apps in scope" through root, off the main thread. */
+    private fun runAutoScope() {
+        val t = HashSet(targets)
+        Thread {
+            val r = try { AutoScope.sync(applicationContext, t) } catch (e: Throwable) { AutoScope.Result(false, 0, 0, e.message ?: "error") }
+            runOnUiThread {
+                toast(when {
+                    !r.ok && r.error == "root" -> T("需要 root 权限（APatch 里给 Mirage 授权）", "Needs root: grant Mirage in APatch")
+                    !r.ok -> T("作用域未更新：${r.error}", "Scope not updated: ${r.error}")
+                    AutoScope.isOn(this) -> T("已加入 ${r.added} 个应用 · 应用下次启动生效，重启一次全部生效",
+                        "${r.added} apps added · each applies on its next start, a reboot covers all")
+                    else -> T("已移除 Mirage 加入的 ${r.removed} 个应用", "Removed the ${r.removed} apps Mirage added")
+                })
+                refreshModeHints()
             }
-            .setNeutralButton(T("清空选择", "Clear selection")) { _, _ ->
-                targets.clear()
-                checked.keys.forEach { checked[it] = false }
-                refreshTargetBtn()
-            }
-            .setNegativeButton(T("取消", "Cancel"), null)
-            .show()
+        }.start()
     }
 }

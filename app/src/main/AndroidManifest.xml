@@ -3,6 +3,8 @@
 
     <!-- 仅用于「地图选点」对话框加载 OpenStreetMap 瓦片；不联网时其余功能和离线地名搜索照常可用 -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- "All apps in scope": list every installed app (incl. system) to add them to Mirage's LSPosed scope -->
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
 
     <queries>
         <intent>
@@ -34,6 +36,14 @@
         <meta-data android:name="xposedmodule" android:value="true" />
         <meta-data android:name="xposeddescription" android:value="@string/xposed_desc" />
         <meta-data android:name="xposedminversion" android:value="82" />
+
+        <!-- Adds each newly installed app to Mirage's scope while "All apps in scope" is on -->
+        <receiver android:name=".PackageAddedReceiver" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.PACKAGE_ADDED" />
+                <data android:scheme="package" />
+            </intent-filter>
+        </receiver>
 
         <!-- 配置读取通道：被 Hook 的应用通过它拿到模块保存的伪装配置 -->
         <provider

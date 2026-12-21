@@ -79,6 +79,9 @@ jobs:
             echo "::warning::Signing secrets not found; release APK will not be built"
           fi
 
+      - name: Brand logos (Simple Icons, CC0)
+        run: bash tools/gen_logos.sh
+
       - name: Unit tests
         run: gradle testDebugUnitTest --stacktrace --no-daemon
 
