@@ -29,7 +29,9 @@ import java.util.function.Consumer
 class HookEngine(
     private val api: XposedModule,
     private val fields: Map<String, String>,
-    private val classLoader: ClassLoader
+    private val classLoader: ClassLoader,
+    /** System-wide mode: the phone process already serves carrier / tower data per SIM. */
+    private val systemWide: Boolean = false
 ) {
 
     private fun log(msg: String) {
@@ -149,7 +151,8 @@ class HookEngine(
         hookLocation()
         hookTimeZone()
         hookLocale()
-        hookCells()
+        // In system-wide mode every tower already leaves the phone process rewritten per SIM
+        if (!systemWide) hookCells()
         hookDeviceName()
         hookUserAgent()
         hookCarrierBroadcast()
@@ -450,7 +453,9 @@ class HookEngine(
         } catch (t: Throwable) {
             warn("hook SubscriptionInfo failed", t)
         }
-        try {
+        // System-wide: ServiceState already arrives per SIM from the phone process; a fixed SIM 1
+        // value here would paint SIM 2 (eSIM) with SIM 1's carrier in the status bar.
+        if (!systemWide) try {
             if (name != null) {
                 hookAllByName(ServiceState::class.java, "getOperatorAlphaLong", fixedHooker(name))
                 hookAllByName(ServiceState::class.java, "getOperatorAlphaShort", fixedHooker(name))
@@ -663,23 +668,35 @@ class HookEngine(
 
     private val mutatedCells = java.util.Collections.synchronizedMap(java.util.WeakHashMap<Any, Boolean>())
 
-    private fun cellBase(): IntArray? {
-        val tac = fields["cell_tac"]?.toIntOrNull()
-        val ci = fields["cell_ci"]?.toLongOrNull()
-        val pci = fields["cell_pci"]?.toIntOrNull()
-        if (tac == null && ci == null && pci == null && fields["sim_operator"] == null) return null
-        return intArrayOf(tac ?: -1, (ci ?: -1L).toInt(), pci ?: -1, fields["cell_earfcn"]?.toIntOrNull() ?: -1)
+    private fun cellKey(slot: Int, k: String): String = if (slot >= 1) "cell2_$k" else "cell_$k"
+
+    /** Tower values for a SIM slot (0-based). SIM 2 with nothing of its own follows SIM 1. */
+    private fun cellBase(slot: Int): IntArray? {
+        val tac = fields[cellKey(slot, "tac")]?.toIntOrNull()
+        val ci = fields[cellKey(slot, "ci")]?.toLongOrNull()
+        val pci = fields[cellKey(slot, "pci")]?.toIntOrNull()
+        val op = if (slot >= 1) fields["sim2_operator"] else fields["sim_operator"]
+        if (tac == null && ci == null && pci == null && op == null) {
+            // SIM 2 with nothing of its own follows SIM 1, like every other SIM field (no real carrier leaks)
+            return if (slot >= 1) cellBase(0) else null
+        }
+        return intArrayOf(tac ?: -1, (ci ?: -1L).toInt(), pci ?: -1, fields[cellKey(slot, "earfcn")]?.toIntOrNull() ?: -1)
     }
 
+    private fun anyCells(): Boolean = cellBase(0) != null || cellBase(1) != null
+
+    /** Fake MCC+MNC of each slot, used to recognise towers that are already rewritten. */
+    private fun fakePlmn(slot: Int): String? = if (slot >= 1) (fields["sim2_operator"] ?: fields["sim_operator"]) else fields["sim_operator"]
+
     /**
-     * Rewrite a CellIdentity in place so it belongs to the fake carrier. [index] spreads neighbours
+     * Rewrite a CellIdentity in place so it belongs to SIM [slot]'s fake carrier. [index] spreads neighbours
      * over nearby cell ids / PCIs. Returns a restore action, or null when nothing changed.
      */
-    private fun mutateIdentity(id: Any?, index: Int, keepForRestore: Boolean): (() -> Unit)? {
+    private fun mutateIdentity(id: Any?, index: Int, keepForRestore: Boolean, slot: Int = 0): (() -> Unit)? {
         if (id == null) return null
-        val base = cellBase() ?: return null
-        val code = fields["sim_operator"]
-        val name = fields["sim_operator_name"]
+        val base = cellBase(slot) ?: return null
+        val code = fakePlmn(slot)
+        val name = sim(slot, "sim_operator_name")
         val olds = ArrayList<Pair<String, Any?>>()
         fun put(f: String, v: Any?) {
             if (v == null) return
@@ -746,17 +763,31 @@ class HookEngine(
         null
     }
 
+    private fun plmnOf(id: Any?): String? = try {
+        if (id == null) null else {
+            val mcc = findField(id.javaClass, "mMccStr")?.get(id) as? String
+            val mnc = findField(id.javaClass, "mMncStr")?.get(id) as? String
+            if (mcc.isNullOrEmpty() || mnc.isNullOrEmpty()) null else mcc + mnc
+        }
+    } catch (_: Throwable) {
+        null
+    }
+
     /** App side: rewrite the towers an app gets from getAllCellInfo / getCellLocation. */
     private fun hookCells() {
-        if (cellBase() == null) return
+        if (!anyCells()) return
         val listHooker = object : XposedInterface.Hooker {
             override fun intercept(chain: XposedInterface.Chain): Any? {
                 val res = chain.proceed()
                 try {
                     val list = res as? List<*> ?: return res
+                    val slot = slotOfTm(chain.thisObject)
                     list.forEachIndexed { i, info ->
                         val id = identityOf(info) ?: return@forEachIndexed
-                        if (mutatedCells.put(id, true) == null) mutateIdentity(id, i, false)
+                        val p = plmnOf(id)
+                        // already a fake tower (e.g. served by the phone process): leave it
+                        if (p != null && (p == fakePlmn(0) || p == fakePlmn(1))) return@forEachIndexed
+                        if (mutatedCells.put(id, true) == null) mutateIdentity(id, i, false, slot)
                     }
                 } catch (_: Throwable) {
                 }
@@ -772,7 +803,9 @@ class HookEngine(
                     try {
                         (chain.args.firstOrNull() as? List<*>)?.forEachIndexed { i, info ->
                             val id = identityOf(info) ?: return@forEachIndexed
-                            if (mutatedCells.put(id, true) == null) mutateIdentity(id, i, false)
+                            val p = plmnOf(id)
+                            if (p != null && (p == fakePlmn(0) || p == fakePlmn(1))) return@forEachIndexed
+                            if (mutatedCells.put(id, true) == null) mutateIdentity(id, i, false, 0)
                         }
                     } catch (_: Throwable) {
                     }
@@ -885,6 +918,43 @@ class HookEngine(
         }
     }
 
+    // ================================================================== real carrier per SIM (phone process)
+
+    /** Slot of the ServiceState being written on this thread (its towers belong to it). */
+    private val parcelSlot = ThreadLocal<Int?>()
+
+    /** Slot of the last tower resolved on this thread; MCC-less neighbours follow it. */
+    private val lastTowerSlot = ThreadLocal<Int?>()
+
+    @Volatile private var plmnSnapshot: List<Pair<Int, Set<String>>> = emptyList()
+    @Volatile private var plmnAt = 0L
+
+    /** Real network + SIM MCC/MNC of every phone (logical slot), read from PhoneFactory, cached 5 s. */
+    private fun realPlmns(): List<Pair<Int, Set<String>>> {
+        val now = SystemClock.elapsedRealtime()
+        if (now - plmnAt < 5000L && plmnSnapshot.isNotEmpty()) return plmnSnapshot
+        plmnAt = now
+        val out = ArrayList<Pair<Int, Set<String>>>()
+        try {
+            val pf = Class.forName("com.android.internal.telephony.PhoneFactory", false, classLoader)
+            val phones = pf.getMethod("getPhones").invoke(null) as? Array<*>
+            phones?.forEachIndexed { i, ph ->
+                if (ph == null) return@forEachIndexed
+                val id = try { ph.javaClass.getMethod("getPhoneId").invoke(ph) as Int } catch (_: Throwable) { i }
+                val set = HashSet<String>()
+                try { (ph.javaClass.getMethod("getServiceState").invoke(ph) as? ServiceState)?.operatorNumeric?.let { if (it.length >= 5) set.add(it) } } catch (_: Throwable) {}
+                try { (ph.javaClass.getMethod("getOperatorNumeric").invoke(ph) as? String)?.let { if (it.length >= 5) set.add(it) } } catch (_: Throwable) {}
+                out.add(id to set)
+            }
+        } catch (_: Throwable) {
+        }
+        if (out.isNotEmpty()) plmnSnapshot = out
+        return plmnSnapshot
+    }
+
+    /** Slot whose real carrier is [plmn]; -1 when unknown or when both SIMs share that carrier. */
+    private fun slotForPlmn(plmn: String?): Int = Gen.slotForPlmn(plmn, realPlmns())
+
     // ================================================================== system-wide: phone process
 
     /**
@@ -971,10 +1041,15 @@ class HookEngine(
                 override fun intercept(chain: XposedInterface.Chain): Any? {
                     val ss = chain.thisObject as? ServiceState ?: return chain.proceed()
                     val restores = ArrayList<() -> Unit>()
+                    val prevSlot = parcelSlot.get()
                     try {
-                        val name = fields["sim_operator_name"]
-                        val code = fields["sim_operator"]
-                        if (name != null || code != null) {
+                        val realNum = try { ss.operatorNumeric } catch (_: Throwable) { null }
+                        val slot = slotForPlmn(realNum).coerceAtLeast(0)
+                        parcelSlot.set(slot)
+                        val name = sim(slot, "sim_operator_name")
+                        val code = fakePlmn(slot)
+                        // out of service (no real operator): leave it empty instead of inventing coverage
+                        if ((name != null || code != null) && !realNum.isNullOrEmpty()) {
                             val oL = ss.operatorAlphaLong
                             val oS = ss.operatorAlphaShort
                             val oN = ss.operatorNumeric
@@ -995,13 +1070,14 @@ class HookEngine(
                             val nris = ss.javaClass.getMethod("getNetworkRegistrationInfoList").invoke(ss) as? List<*>
                             nris?.forEach { nri ->
                                 val id = try { nri?.javaClass?.getMethod("getCellIdentity")?.invoke(nri) } catch (_: Throwable) { null }
-                                mutateIdentity(id, 0, true)?.let { restores.add(it) }
+                                mutateIdentity(id, 0, true, slot)?.let { restores.add(it) }
                             }
                         } catch (_: Throwable) {
                         }
                         return chain.proceed()
                     } finally {
                         for (r in restores) try { r() } catch (_: Throwable) {}
+                        parcelSlot.set(prevSlot)
                     }
                 }
             })
@@ -1010,7 +1086,7 @@ class HookEngine(
         }
 
         // Every CellIdentity leaving the phone process (getAllCellInfo, callbacks, listeners)
-        if (cellBase() != null) {
+        if (anyCells()) {
             for (n in listOf("CellIdentityLte", "CellIdentityNr", "CellIdentityWcdma", "CellIdentityGsm", "CellIdentityTdscdma")) {
                 try {
                     val cls = Class.forName("android.telephony.$n")
@@ -1020,7 +1096,20 @@ class HookEngine(
                             val id = chain.thisObject ?: return chain.proceed()
                             val seed = try { (findField(id.javaClass, if (n.contains("Nr")) "mNci" else if (n.contains("Lte")) "mCi" else "mCid")?.get(id) as? Number)?.toLong() ?: 0L } catch (_: Throwable) { 0L }
                             val index = (Math.floorMod(seed, 8L)).toInt()
-                            val restore = mutateIdentity(id, index, true)
+                            // Which SIM is this tower for? Its real MCC/MNC tells (works for eSIM too:
+                            // an eSIM is a normal subscription on its logical slot). Neighbours without
+                            // MCC/MNC follow the last tower of the same list.
+                            val inSs = parcelSlot.get()
+                            val p = plmnOf(id)
+                            val bySim = if (inSs == null) slotForPlmn(p) else -1
+                            val slot = when {
+                                inSs != null -> inSs
+                                bySim >= 0 -> bySim
+                                p == null -> lastTowerSlot.get() ?: 0
+                                else -> 0
+                            }
+                            if (inSs == null && p != null) lastTowerSlot.set(slot)
+                            val restore = mutateIdentity(id, index, true, slot)
                             try {
                                 return chain.proceed()
                             } finally {
@@ -1039,10 +1128,18 @@ class HookEngine(
     // ================================================================== system-wide: system_server
 
     /**
-     * Runs inside system_server. Every Location handed to any app (including Google Play services'
-     * fused location) carries the fake coordinates, with a few metres of natural drift.
+     * Runs inside system_server, so apps that are NOT in the LSPosed scope get the fakes too:
+     * location (incl. Google Play services' fused location), Android ID / device name / Bluetooth
+     * address from the Settings provider, and the Wi-Fi connection info.
      */
     fun installSystemServer() {
+        installLocationServer()
+        installSettingsServer()
+        installWifiServer()
+        log("system_server hooks installed")
+    }
+
+    private fun installLocationServer() {
         val lat = fields["gps_lat"]?.trim()?.toDoubleOrNull() ?: return
         val lon = fields["gps_lon"]?.trim()?.toDoubleOrNull() ?: return
         if (lat !in -90.0..90.0 || lon !in -180.0..180.0) return
@@ -1064,9 +1161,131 @@ class HookEngine(
                     }
                 }
             })
-            log("system_server location hook installed")
         } catch (t: Throwable) {
             warn("hook Location.writeToParcel failed", t)
+        }
+    }
+
+    /** True when an app (uid >= 10000) or Settings / another system app (uid 1000, other process) is asking. */
+    private fun remoteAppCaller(): Boolean = try {
+        val uid = android.os.Binder.getCallingUid() % 100000
+        val remote = android.os.Binder.getCallingPid() != android.os.Process.myPid()
+        uid >= 10000 || (uid == 1000 && remote)
+    } catch (_: Throwable) {
+        false
+    }
+
+    /** Wi-Fi info may also leave as an outgoing callback (network callbacks to apps); only system helpers (1001-9999) stay real. */
+    private fun wifiCallerOk(): Boolean = try {
+        val local = android.os.Binder.getCallingPid() == android.os.Process.myPid()
+        local || remoteAppCaller()
+    } catch (_: Throwable) {
+        false
+    }
+
+    /**
+     * SettingsProvider runs inside system_server. Every Settings.Secure / Settings.Global read from any
+     * app arrives at ContentProvider.Transport.call("GET_secure" / "GET_global", name). The answer
+     * Bundle's "value" is replaced for android_id, bluetooth_address, bluetooth_name and device_name.
+     */
+    private fun installSettingsServer() {
+        val secure = HashMap<String, String>()
+        val global = HashMap<String, String>()
+        fields["android_id"]?.let { secure[Settings.Secure.ANDROID_ID] = it }
+        fields["bt_mac"]?.let { secure["bluetooth_address"] = it }
+        fields["device_name"]?.let {
+            secure["bluetooth_name"] = it
+            global["device_name"] = it
+        }
+        if (secure.isEmpty() && global.isEmpty()) return
+        try {
+            val cls = Class.forName("android.content.ContentProvider\$Transport")
+            hookAllByName(cls, "call", object : XposedInterface.Hooker {
+                override fun intercept(chain: XposedInterface.Chain): Any? {
+                    val res = chain.proceed()
+                    try {
+                        val args = chain.args
+                        val mi = args.indexOfFirst { it is String && (it == "GET_secure" || it == "GET_global") }
+                        if (mi < 0) return res
+                        val name = args.getOrNull(mi + 1) as? String ?: return res
+                        val fake = (if (args[mi] == "GET_secure") secure[name] else global[name]) ?: return res
+                        // Only answers to other processes change: system_server's own reads (Bluetooth
+                        // service pushing the adapter name/address) stay real, so nothing real is rewritten.
+                        if (!remoteAppCaller()) return res
+                        if (name != "device_name" && name != "bluetooth_name" &&
+                            android.os.Binder.getCallingUid() % 100000 < 10000) return res
+                        val out = if (res is android.os.Bundle) android.os.Bundle(res) else android.os.Bundle()
+                        out.putString("value", fake)
+                        return out
+                    } catch (_: Throwable) {
+                        return res
+                    }
+                }
+            })
+        } catch (t: Throwable) {
+            warn("hook Settings provider call failed", t)
+        }
+    }
+
+    /**
+     * Wi-Fi connection info leaving system_server (WifiManager.getConnectionInfo, network callbacks).
+     * Fields the system already redacted for an app without permission stay redacted.
+     */
+    private fun installWifiServer() {
+        val mac = fields["wifi_mac"]
+        val bssid = fields["wifi_bssid"]
+        val ssid = fields["wifi_ssid"]
+        if (mac == null && bssid == null && ssid == null) return
+        val redactedMac = "02:00:00:00:00:00"
+        try {
+            hookOne(WifiInfo::class.java.getDeclaredMethod("writeToParcel", android.os.Parcel::class.java, Int::class.javaPrimitiveType), object : XposedInterface.Hooker {
+                override fun intercept(chain: XposedInterface.Chain): Any? {
+                    val wi = chain.thisObject ?: return chain.proceed()
+                    if (!wifiCallerOk()) return chain.proceed()
+                    val saved = ArrayList<Pair<String, Any?>>()
+                    try {
+                        val curMac = findField(wi.javaClass, "mMacAddress")?.get(wi) as? String
+                        if (mac != null && curMac != null && curMac != redactedMac) {
+                            setFieldIfPresent(wi, "mMacAddress", mac).let { if (it !== NO_FIELD) saved.add("mMacAddress" to it) }
+                        }
+                        val curBssid = findField(wi.javaClass, "mBSSID")?.get(wi) as? String
+                        val connected = curBssid != null && curBssid != redactedMac
+                        if (bssid != null && connected) {
+                            setFieldIfPresent(wi, "mBSSID", bssid).let { if (it !== NO_FIELD) saved.add("mBSSID" to it) }
+                        }
+                        if (ssid != null && connected) {
+                            val f = findField(wi.javaClass, "mWifiSsid")
+                            val fake = makeWifiSsid(ssid)
+                            if (f != null && fake != null) {
+                                val old = f.get(wi)
+                                f.set(wi, fake)
+                                saved.add("mWifiSsid" to old)
+                            }
+                        }
+                        return chain.proceed()
+                    } finally {
+                        for ((n, v) in saved) {
+                            try { findField(wi.javaClass, n)?.set(wi, v) } catch (_: Throwable) {}
+                        }
+                    }
+                }
+            })
+        } catch (t: Throwable) {
+            warn("hook WifiInfo.writeToParcel failed", t)
+        }
+    }
+
+    private fun makeWifiSsid(text: String): Any? {
+        val cls = try { Class.forName("android.net.wifi.WifiSsid") } catch (_: Throwable) { return null }
+        val bytes = text.toByteArray(Charsets.UTF_8)
+        return try {
+            cls.getMethod("fromBytes", ByteArray::class.java).invoke(null, bytes)
+        } catch (_: Throwable) {
+            try {
+                cls.getMethod("createFromAsciiEncoded", String::class.java).invoke(null, text)
+            } catch (_: Throwable) {
+                null
+            }
         }
     }
 }

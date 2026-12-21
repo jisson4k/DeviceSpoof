@@ -113,7 +113,13 @@ object Gen {
     // ------------------------------------------------------------------ cell towers
 
     /** Values for the cell-tower fields that fit the operator (5G-era LTE numbers). */
-    fun cellFields(): Map<String, String> {
+    /** Tower fields for SIM [slot] (1 or 2): keys cell_* or cell2_*. */
+    fun cellFields(slot: Int = 1): Map<String, String> {
+        val p = if (slot == 2) "cell2_" else "cell_"
+        return cellFieldsRaw().mapKeys { p + it.key.removePrefix("cell_") }
+    }
+
+    private fun cellFieldsRaw(): Map<String, String> {
         val tac = Rand.intIn(1000, 65000)
         val enb = Rand.intIn(10000, 900000)
         val sector = Rand.intIn(1, 3)
@@ -125,6 +131,16 @@ object Gen {
             "cell_pci" to Rand.intIn(0, 503).toString(),
             "cell_earfcn" to earfcn.toString()
         )
+    }
+
+    /**
+     * Slot (0-based) whose real carrier set contains [plmn]. -1 when [plmn] is empty, unknown, or
+     * shared by two SIMs (both on one carrier: the caller then keeps the current slot).
+     */
+    fun slotForPlmn(plmn: String?, real: List<Pair<Int, Set<String>>>): Int {
+        if (plmn.isNullOrEmpty()) return -1
+        val hits = real.filter { plmn in it.second }.map { it.first }.distinct()
+        return if (hits.size == 1) hits[0].coerceAtLeast(0) else -1
     }
 
     // ------------------------------------------------------------------ identifiers that match the brand

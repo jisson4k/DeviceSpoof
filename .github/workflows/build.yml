@@ -144,8 +144,9 @@ jobs:
             adb shell pidof app.mirage.zh
             adb shell uiautomator dump /sdcard/ui.xml && adb pull /sdcard/ui.xml ui.xml
             grep -q 'Mirage' ui.xml
-            grep -q 'System-wide mode' ui.xml
+            grep -q 'System-wide' ui.xml
             grep -q 'Pick model' ui.xml
+            ! grep -q 'How to use' ui.xml
             ! grep -q '设备伪装' ui.xml
             adb shell input tap 540 1200 || true
             sleep 2
@@ -177,7 +178,7 @@ jobs:
           fi
           gh release create "v$V" "out/Mirage-v$V.apk" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "Mirage v$V" \
-            --notes "Signed release built and emulator-tested by GitHub Actions. Uninstall DeviceSpoof first, install, enable Mirage in LSPosed, pick the scope, reboot."
+            --notes "Signed release built and emulator-tested by GitHub Actions. System-wide: scope System Framework, Phone, Settings, System UI; grant Mirage root; switch on, Save, reboot."
 
   cleanup:
     name: Clean old artifacts

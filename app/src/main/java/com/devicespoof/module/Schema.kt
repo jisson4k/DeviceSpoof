@@ -43,18 +43,20 @@ object SpoofSchema {
     const val G_SIM = "sim"
     const val G_SIM2 = "sim2"
     const val G_CELL = "cell"
+    const val G_CELL2 = "cell2"
     const val G_SYS = "sys"
 
-    val groups = listOf(G_BUILD, G_ID, G_NET, G_SIM, G_SIM2, G_CELL, G_SYS)
+    val groups = listOf(G_BUILD, G_ID, G_NET, G_SIM, G_SIM2, G_CELL, G_CELL2, G_SYS)
 
     fun groupTitle(g: String): String = when (g) {
-        G_BUILD -> T("设备型号信息（Build）", "Device model (Build)")
-        G_ID -> T("设备标识", "Device identifiers")
-        G_NET -> T("网络信息", "Network")
-        G_SIM -> T("SIM 卡 1 / 运营商", "SIM 1 / carrier")
-        G_SIM2 -> T("SIM 卡 2 / 运营商", "SIM 2 / carrier")
-        G_CELL -> T("基站（伪造信号塔）", "Cell towers (fake)")
-        G_SYS -> T("系统环境 / GPS 定位", "System / GPS location")
+        G_BUILD -> T("机型", "Device model")
+        G_ID -> T("设备标识", "Identifiers")
+        G_NET -> T("网络", "Network")
+        G_SIM -> T("SIM 1", "SIM 1")
+        G_SIM2 -> T("SIM 2（含 eSIM）", "SIM 2 (eSIM ok)")
+        G_CELL -> T("基站 · SIM 1", "Towers · SIM 1")
+        G_CELL2 -> T("基站 · SIM 2", "Towers · SIM 2")
+        G_SYS -> T("位置 / 地区", "Location & region")
         else -> g
     }
 
@@ -110,6 +112,10 @@ object SpoofSchema {
         FieldDef("cell_ci", "小区 ID（CI）", "Cell ID (CI)", G_CELL, "LTE 28 位 / 5G 36 位", "LTE 28-bit / 5G 36-bit"),
         FieldDef("cell_pci", "物理小区 PCI", "Physical cell ID (PCI)", G_CELL, "0–503"),
         FieldDef("cell_earfcn", "频点 EARFCN", "Channel (EARFCN)", G_CELL, "1300"),
+        FieldDef("cell2_tac", "跟踪区码 TAC / LAC", "Area code (TAC / LAC)", G_CELL2, "1–65535"),
+        FieldDef("cell2_ci", "小区 ID（CI）", "Cell ID (CI)", G_CELL2, "LTE 28 位 / 5G 36 位", "LTE 28-bit / 5G 36-bit"),
+        FieldDef("cell2_pci", "物理小区 PCI", "Physical cell ID (PCI)", G_CELL2, "0–503"),
+        FieldDef("cell2_earfcn", "频点 EARFCN", "Channel (EARFCN)", G_CELL2, "1300"),
 
         // ---- System / GPS ----
         FieldDef("gps_lat", "GPS 纬度 Latitude", "GPS latitude", G_SYS, "39.9042（-90 ~ 90）", "36.7538 (-90 to 90)"),

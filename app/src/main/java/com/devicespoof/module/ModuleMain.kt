@@ -37,13 +37,16 @@ class ModuleMain : XposedModule() {
         )
     }
 
-    /** System Framework in scope: in system-wide mode, fake the location every app receives. */
+    /**
+     * System Framework in scope: in system-wide mode serve location, Android ID / device name and
+     * Wi-Fi info to every app from system_server, so apps need no tick in LSPosed.
+     */
     override fun onSystemServerStarting(param: XposedModuleInterface.SystemServerStartingParam) {
         try {
             val blob = readConfig("android") ?: return
             if (!isSystemWide(blob)) return
             val fields = parseFields("android", blob, enforceTargets = false) ?: return
-            HookEngine(this, fields, param.classLoader).installSystemServer()
+            HookEngine(this, fields, param.classLoader, systemWide = true).installSystemServer()
             log(Log.INFO, TAG, "system_server: system-wide mode with ${fields.size} fields")
         } catch (t: Throwable) {
             log(Log.ERROR, TAG, "onSystemServerStarting error", t)
@@ -62,7 +65,7 @@ class ModuleMain : XposedModule() {
                 val fields = parseFields(pkg, (readAppOverride(pkg) ?: defaultBlob), enforceTargets = false)
                     ?: parseFields(pkg, defaultBlob, enforceTargets = false)
                 if (fields == null) return
-                val engine = HookEngine(this, fields, param.classLoader)
+                val engine = HookEngine(this, fields, param.classLoader, systemWide = true)
                 if (pkg == PHONE_PKG) {
                     // Inside the telephony process only the outgoing data is rewritten (keeps the phone stable)
                     engine.installPhoneServer()
