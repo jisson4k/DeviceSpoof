@@ -404,8 +404,10 @@ class HookEngine(
         )
         for ((key, fieldName) in map) {
             val v = fields[key] ?: continue
+            // Build.SERIAL is "unknown" for every app since Android 8: faking it is a tell, and "unknown" is no leak
+            if (fieldName == "SERIAL" && (Build::class.java.getDeclaredField(fieldName).get(null) as? String) == Build.UNKNOWN) continue
             try {
-                (Build::class.java.getDeclaredField(fieldName).get(null) as? String)?.let { if (it != v && it.length >= 2) realValues[it] = key }
+                (Build::class.java.getDeclaredField(fieldName).get(null) as? String)?.let { if (it != v && it.length >= 2 && it != Build.UNKNOWN) realValues[it] = key }
                 // The boot props module already fakes Build at zygote: only a still-real value counts as a failure
                 if (Build::class.java.getDeclaredField(fieldName).get(null) as? String != v) setStaticField(Build::class.java, fieldName, v)
                 mark(true)

@@ -238,6 +238,7 @@ class MainActivity : Activity() {
     private val TAB_SIM = 1
     private val TAB_NET = 2
     private val TAB_APPS = 3
+    private val MASTER_KEY = "master_on"
     private val TAB_SETTINGS = 4
     private val pages = ArrayList<LinearLayout>()
     private val pageScrolls = ArrayList<ScrollView>()
@@ -282,7 +283,13 @@ class MainActivity : Activity() {
         statusChip = TextView(this).apply {
             textSize = 11f; setTextColor(MUTED); setPadding(dp(10), dp(5), dp(10), dp(5))
             background = rounded(CARD, 14, BORDER)
-            setOnClickListener { selectTab(TAB_SETTINGS) }
+            // Tap = Mirage on/off. Off serves real values everywhere and keeps every setting.
+            setOnClickListener {
+                val on = !prefs.getBoolean(MASTER_KEY, true)
+                prefs.edit().putBoolean(MASTER_KEY, on).commit()
+                saveAll(if (on) T("Mirage 已开启", "Mirage on") else T("Mirage 已关闭：设置都保留，重开应用后生效", "Mirage off: settings kept, reopen apps to see real values"))
+                renderChip()
+            }
         }
         top.addView(statusChip, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(8) })
         val langLabel = when (L10n.mode(this)) { "en" -> "EN"; "zh" -> "中文"; else -> T("自动", "Auto") }
@@ -399,15 +406,15 @@ class MainActivity : Activity() {
         sysCard.addView(smallButton(T("保持真实的应用", "Apps left real")) { showExcludeDialog() }, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
         phoneBtn = smallButton(phoneLabel()) { showPhoneProfiles() }
-        sysCard.addView(phoneBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
-        // system-wide lives on the Device tab, above everything else
-        page(TAB_DEVICE).addView(sysCard, 0)
+        sysCard.addView(phoneBtn, 0, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
+        // Profiles tab: the system-wide phone profile first, then the apps inside it
+        page(TAB_APPS).addView(sysCard, 0)
 
         val scopeCard = makeCard(null)
         val scRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val scCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         scCol.addView(TextView(this).apply {
-            text = T("生效应用", "Target apps"); textSize = 14f; setTextColor(WHITE); setTypeface(typeface, Typeface.BOLD)
+            text = T("此配置中的应用", "Apps in this profile"); textSize = 14f; setTextColor(WHITE); setTypeface(typeface, Typeface.BOLD)
         })
         scopeHint = TextView(this).apply { textSize = 12f; setTextColor(MUTED) }
         scCol.addView(scopeHint)
@@ -445,7 +452,7 @@ class MainActivity : Activity() {
             Triple("ic_m_smartphone", "▯", T("设备", "Device")),
             Triple("ic_m_sim_card", "▤", "SIM"),
             Triple("ic_m_wifi", "≋", T("网络", "Network")),
-            Triple("ic_m_apps", "▦", T("应用", "Apps")),
+            Triple("ic_m_apps", "▦", T("配置", "Profiles")),
             Triple("ic_m_settings", "⚙", T("设置", "Settings"))
         )
         for ((i, t) in tabs.withIndex()) {
@@ -582,7 +589,7 @@ class MainActivity : Activity() {
     /** Saves the default identity as it is now under the active phone profile's name. */
     private fun storePhone(r: JSONObject, name: String) {
         val list = r.optJSONObject("list") ?: JSONObject()
-        list.put(name, JSONObject(savedDefaultFields() as Map<*, *>))
+        list.put(name, JSONObject(savedDefaultFields() as Map<*, *>).put("_targets", org.json.JSONArray(targets.toList())))
         r.put("list", list).put("active", name)
         prefs.edit().putString("phone_profiles", r.toString()).commit()
     }
@@ -599,6 +606,13 @@ class MainActivity : Activity() {
         }
         e.commit()
         r.put("active", name); prefs.edit().putString("phone_profiles", r.toString()).commit()
+        f.optJSONArray("_targets")?.let { a ->
+            val before = HashSet(targets)
+            targets.clear(); for (i in 0 until a.length()) targets.add(a.getString(i))
+            val add = targets - before; val drop = before - targets - Profiles.apps(this)
+            Thread { for (p in add) AutoScope.ensure(applicationContext, p); for (p in drop) AutoScope.release(applicationContext, p) }.start()
+            refreshTargetBtn(); renderAppsList()
+        }
         editingApp = null; loadSaved(); refreshHeader(); refreshConfigBtn()
         saveAll(T("已切换到 $name", "Switched to $name"))
         phoneBtn.text = phoneLabel()
@@ -1226,6 +1240,7 @@ class MainActivity : Activity() {
         val server = lastStatus != null
         val (txt, c) = when {
             !lsp -> T("● 未连接 LSPosed", "● LSPosed off") to RED
+            !prefs.getBoolean(MASTER_KEY, true) -> T("● 已关闭", "● Off") to MUTED
             !server -> T("● 待重启", "● Reboot needed") to Color.parseColor("#FFB020")
             else -> T("● 运行中", "● Active") to GREEN
         }
@@ -1704,8 +1719,9 @@ class MainActivity : Activity() {
         // 用 commit() 同步落盘
         editor.commit()
         // 同时写入 LSPosed 远程偏好（被 Hook 的目标进程通过 getRemotePreferences 读取）
-        val remoteOk = RemotePrefs.publish(defaultBlob, appJson)
-        if (pkg == null) syncRootProps(systemWide, defaultFieldMap)
+        val on = prefs.getBoolean(MASTER_KEY, true)
+        val remoteOk = if (on) RemotePrefs.publish(defaultBlob, appJson) else RemotePrefs.publish(SpoofSchema.makeBlob(emptyMap(), emptySet()), "{}")
+        if (pkg == null) syncRootProps(systemWide && on, defaultFieldMap)
         if (tip != null) {
             toast(
                 if (remoteOk) tip

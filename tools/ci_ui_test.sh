@@ -37,14 +37,13 @@ adb logcat -c
 adb shell am start -W -n $PKG/com.devicespoof.module.MainActivity
 sleep 8
 alive; dump
-need 'Mirage'; need 'System-wide'; need 'All apps in scope'; need 'Phone profile'; need 'Pick model'; need 'Device'; need 'Network'; need 'Apps'; need 'Settings'
+need 'Mirage'; need 'Pick model'; need 'Device'; need 'Network'; need 'Profiles'; need 'Settings'
 if grep -q 'How to use' ui.xml || grep -q '设备伪装' ui.xml; then echo 'FAIL: old text'; exit 1; fi
 echo "OK device tab"
 
 tap 'SIM'; alive; dump; need 'SIM 1'; echo "OK SIM tab"
 tap 'Network'; alive; dump; need 'Location'; echo "OK network tab"
-tap 'Apps'; alive; dump; need 'Target apps'; need 'Faked apps'
-if grep -q 'All apps in scope' ui.xml; then echo 'FAIL: system-wide card still on Apps'; exit 1; fi
+tap 'Profiles'; alive; dump; need 'Phone profile'; need 'System-wide'; need 'All apps in scope'; need 'Apps in this profile'; need 'Faked apps'
 if grep -q 'Manage' ui.xml; then echo 'FAIL: old Manage card'; exit 1; fi
 echo "OK apps tab"
 tap 'Choose'; alive; dump; need 'Done'; need 'Select shown'
