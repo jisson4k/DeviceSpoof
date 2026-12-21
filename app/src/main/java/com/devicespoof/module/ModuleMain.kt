@@ -24,7 +24,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 class ModuleMain : XposedModule() {
 
     companion object {
-        private const val TAG = "DeviceSpoof"
+        private const val TAG = "Mirage"
+        private const val PHONE_PKG = "com.android.phone"
         private val fallbackInstalled = AtomicBoolean(false)
     }
 
@@ -36,11 +37,42 @@ class ModuleMain : XposedModule() {
         )
     }
 
+    /** System Framework in scope: in system-wide mode, fake the location every app receives. */
+    override fun onSystemServerStarting(param: XposedModuleInterface.SystemServerStartingParam) {
+        try {
+            val blob = readConfig("android") ?: return
+            if (!isSystemWide(blob)) return
+            val fields = parseFields("android", blob, enforceTargets = false) ?: return
+            HookEngine(this, fields, param.classLoader).installSystemServer()
+            log(Log.INFO, TAG, "system_server: system-wide mode with ${fields.size} fields")
+        } catch (t: Throwable) {
+            log(Log.ERROR, TAG, "onSystemServerStarting error", t)
+        }
+    }
+
     override fun onPackageReady(param: XposedModuleInterface.PackageReadyParam) {
         val pkg = param.packageName
         try {
-            // 不处理系统进程和模块自身
+            // Never the framework itself (handled in onSystemServerStarting) or this app
             if (pkg == "android" || pkg == SpoofSchema.MODULE_PKG) return
+
+            // System-wide mode: the default profile applies to every scoped process, no target list.
+            val defaultBlob = readConfig(pkg)
+            if (defaultBlob != null && isSystemWide(defaultBlob)) {
+                val fields = parseFields(pkg, (readAppOverride(pkg) ?: defaultBlob), enforceTargets = false)
+                    ?: parseFields(pkg, defaultBlob, enforceTargets = false)
+                if (fields == null) return
+                val engine = HookEngine(this, fields, param.classLoader)
+                if (pkg == PHONE_PKG) {
+                    // Inside the telephony process only the outgoing data is rewritten (keeps the phone stable)
+                    engine.installPhoneServer()
+                } else {
+                    engine.install()
+                }
+                log(Log.INFO, TAG, "system-wide: hooked $pkg with ${fields.size} fields")
+                return
+            }
+            if (pkg == PHONE_PKG) return
 
             val override = readAppOverride(pkg)
             val blob = override ?: readConfig(pkg)
@@ -143,6 +175,12 @@ class ModuleMain : XposedModule() {
             log(Log.WARN, TAG, "provider read failed: $t")
         }
         return null
+    }
+
+    private fun isSystemWide(blob: String): Boolean = try {
+        JSONObject(blob).optBoolean(SpoofSchema.BLOB_SYSTEM, false)
+    } catch (_: Throwable) {
+        false
     }
 
     /** pkg 是否在 blob 的生效白名单内（targets 为空表示作用域内全部应用） */

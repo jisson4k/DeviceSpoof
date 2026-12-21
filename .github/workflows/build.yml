@@ -1,59 +1,196 @@
-name: Build Debug APK
+name: Mirage CI
 
 on:
   push:
     branches: [ main, master ]
   pull_request:
   workflow_dispatch:
+    inputs:
+      release:
+        description: "Publish a GitHub release for this version"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GRADLE_VERSION: "8.11.1"
 
 jobs:
   build:
+    name: Build, unit tests, sign
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
+      signed: ${{ steps.sign.outputs.signed }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v4
 
-      - name: Set up JDK 17
-        uses: actions/setup-java@v5
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v6
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: ${{ env.GRADLE_VERSION }}
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
 
-      # 把仓库 Secret 里的 base64 keystore 还原成文件（需在 Settings -> Secrets and variables -> Actions 添加 KEYSTORE_B64）
-      - name: Decode release keystore
-        env:
-          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+      - name: Version
+        id: ver
         run: |
-          if [ -n "$KEYSTORE_B64" ]; then
-            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
-            echo "KEYSTORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
-            echo "keystore ready"
+          v=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "Version $v"
+
+      # Accepts either secret naming: KEYSTORE_BASE64/STORE_PASSWORD/KEY_ALIAS/KEY_PASSWORD
+      # (Mirage key file) or KEYSTORE_B64/KEYSTORE_PASS/KEY_ALIAS/KEY_PASS (upstream names).
+      - name: Restore release keystore
+        id: sign
+        env:
+          KS1: ${{ secrets.KEYSTORE_BASE64 }}
+          KS2: ${{ secrets.KEYSTORE_B64 }}
+          SP1: ${{ secrets.STORE_PASSWORD }}
+          SP2: ${{ secrets.KEYSTORE_PASS }}
+          KP1: ${{ secrets.KEY_PASSWORD }}
+          KP2: ${{ secrets.KEY_PASS }}
+          KA: ${{ secrets.KEY_ALIAS }}
+        run: |
+          KS="${KS1:-$KS2}"; SP="${SP1:-$SP2}"; KP="${KP1:-$KP2}"; KP="${KP:-$SP}"; KA="${KA:-upload}"
+          if [ -n "$KS" ] && [ -n "$SP" ]; then
+            echo "$KS" | base64 -d > "$RUNNER_TEMP/release.p12"
+            {
+              echo "KEYSTORE_FILE=$RUNNER_TEMP/release.p12"
+              echo "KEYSTORE_PASS=$SP"
+              echo "KEY_PASS=$KP"
+              echo "KEY_ALIAS=$KA"
+            } >> "$GITHUB_ENV"
+            echo "::add-mask::$SP"
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+            echo "Release keystore ready (alias $KA)"
           else
-            echo "KEYSTORE_B64 secret not set; release APK will be unsigned"
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Signing secrets not found; release APK will not be built"
           fi
+
+      - name: Unit tests
+        run: gradle testDebugUnitTest --stacktrace --no-daemon
 
       - name: Build debug APK
         run: gradle assembleDebug --stacktrace --no-daemon
 
       - name: Build signed release APK
-        if: env.KEYSTORE_FILE != ''
-        env:
-          KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASS: ${{ secrets.KEY_PASS }}
+        if: steps.sign.outputs.signed == 'true'
         run: gradle assembleRelease --stacktrace --no-daemon
 
-      - name: Upload debug APK
-        uses: actions/upload-artifact@v7
-        with:
-          name: DeviceSpoof-debug
-          path: app/build/outputs/apk/debug/*.apk
+      - name: Verify release signature
+        if: steps.sign.outputs.signed == 'true'
+        run: |
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          APK=$(ls app/build/outputs/apk/release/*.apk | head -1)
+          "$BT/apksigner" verify --verbose --print-certs "$APK" | grep -E "Verified using|Signer #1 certificate SHA-256"
+          mkdir -p out && cp "$APK" "out/Mirage-v${{ steps.ver.outputs.version }}.apk"
 
-      - name: Upload signed release APK
-        if: env.KEYSTORE_FILE != ''
-        uses: actions/upload-artifact@v7
+      - name: Collect debug APK
+        run: mkdir -p out && cp app/build/outputs/apk/debug/*.apk out/Mirage-debug.apk
+
+      # Short-lived artifact (1 day) so Actions storage stays small
+      - uses: actions/upload-artifact@v4
         with:
-          name: DeviceSpoof-release
-          path: app/build/outputs/apk/release/*.apk
+          name: mirage-apks
+          path: out/*.apk
+          retention-days: 1
+          compression-level: 0
+
+  emulator:
+    name: Emulator smoke test (API ${{ matrix.api }})
+    needs: build
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [30, 34]
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: mirage-apks
+          path: out
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run on emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: |
+            adb install -r out/Mirage-debug.apk
+            adb logcat -c
+            adb shell am start -W -n app.mirage.zh/com.devicespoof.module.MainActivity
+            sleep 8
+            adb shell pidof app.mirage.zh
+            adb shell uiautomator dump /sdcard/ui.xml && adb pull /sdcard/ui.xml ui.xml
+            grep -q 'Mirage' ui.xml
+            grep -q 'System-wide mode' ui.xml
+            grep -q 'Pick model' ui.xml
+            ! grep -q '设备伪装' ui.xml
+            adb shell input tap 540 1200 || true
+            sleep 2
+            adb shell pidof app.mirage.zh
+            adb logcat -d | grep -E "FATAL EXCEPTION|AndroidRuntime: Process: app.mirage.zh" && exit 1 || echo "No crash"
+
+  release:
+    name: Publish release
+    needs: [build, emulator]
+    if: >-
+      needs.build.outputs.signed == 'true' &&
+      (github.event_name == 'workflow_dispatch' && inputs.release ||
+       github.event_name == 'push' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: mirage-apks
+          path: out
+
+      - name: Create release (once per version)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ needs.build.outputs.version }}
+        run: |
+          if gh release view "v$V" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "v$V already released; bump versionName to publish again"
+            exit 0
+          fi
+          gh release create "v$V" "out/Mirage-v$V.apk" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Mirage v$V" \
+            --notes "Signed release built and emulator-tested by GitHub Actions. Uninstall DeviceSpoof first, install, enable Mirage in LSPosed, pick the scope, reboot."
+
+  cleanup:
+    name: Clean old artifacts
+    needs: [build, emulator, release]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Delete artifacts from earlier runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100" \
+            --jq ".artifacts[] | select(.workflow_run.id != ${{ github.run_id }}) | .id" |
+          while read -r id; do
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" && echo "deleted $id"
+          done

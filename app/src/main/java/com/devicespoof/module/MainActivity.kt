@@ -39,6 +39,7 @@ class MainActivity : Activity() {
     private lateinit var targetBtn: Button
     private lateinit var configBtn: Button
     private lateinit var resetOverrideBtn: Button
+    private lateinit var systemSwitch: CheckBox
 
     /** 当前正在编辑的配置对象：null = 默认配置（所有未单独配置的生效应用共用）；非 null = 该包名应用的单独配置 */
     private var editingApp: String? = null
@@ -63,6 +64,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = SpoofSchema.prefs(this)
+        L10n.init(this)
         targets.addAll(prefs.getStringSet(SpoofSchema.TARGETS_KEY, emptySet()) ?: emptySet())
         setContentView(buildUi())
         loadSaved()
@@ -142,20 +144,59 @@ class MainActivity : Activity() {
 
         // 标题
         box.addView(TextView(this).apply {
-            text = "设备伪装"
+            text = T("设备伪装", "Mirage")
             textSize = 26f
             setTextColor(WHITE)
             setTypeface(typeface, Typeface.BOLD)
         })
         box.addView(TextView(this).apply {
-            text = "Xposed / LSPosed 模块 · 按应用伪装机型、设备标识与运营商"
+            text = T("Xposed / LSPosed 模块 · 按应用伪装机型、设备标识与运营商", "Xposed / LSPosed module · device, ID & carrier spoofing, per app or system-wide")
             textSize = 12f
             setTextColor(MUTED)
-            setPadding(0, dp(4), 0, dp(16))
+            setPadding(0, dp(4), 0, dp(10))
         })
 
+        // ---- language ----
+        val langRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, 0, 0, dp(12))
+        }
+        val modeNow = L10n.mode(this)
+        for ((mode, title) in listOf("auto" to T("跟随系统", "Auto"), "en" to "English", "zh" to "中文")) {
+            val b = makeButton(title, primary = mode == modeNow) {
+                if (mode != L10n.mode(this)) {
+                    saveAll(null)
+                    L10n.setMode(this, mode)
+                    recreate()
+                }
+            }.apply { textSize = 13f }
+            langRow.addView(b, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(6) })
+        }
+        box.addView(langRow)
+
+        // ---- system-wide mode ----
+        val sysCard = makeCard(T("全局模式（整机生效）", "System-wide mode"))
+        systemSwitch = CheckBox(this).apply {
+            text = T("开启：整机所有应用、设置、拨号 *#06#、状态栏都看到伪装值", "On: every app, Settings, *#06# and the status bar see the fake values")
+            textSize = 14f
+            setTextColor(WHITE)
+            buttonTintList = ColorStateList.valueOf(ACCENT)
+            isChecked = prefs.getBoolean(SpoofSchema.SYSTEM_KEY, false)
+        }
+        sysCard.addView(systemSwitch)
+        sysCard.addView(TextView(this).apply {
+            text = T(
+                "在 LSPosed 作用域中勾选「系统框架」「电话服务 com.android.phone」「设置」「系统界面」，保存后重启手机。关闭此开关并重启即恢复真实值。运营商网络始终看到真实 IMEI 与 SIM。",
+                "In LSPosed scope tick System Framework, Phone services (com.android.phone), Settings and System UI, save, then reboot. Turn this off and reboot to go back to real values. Your carrier's network always sees the real IMEI and SIM."
+            )
+            textSize = 12f
+            setTextColor(MUTED)
+            setPadding(0, dp(6), 0, 0)
+        })
+        box.addView(sysCard)
+
         // ---- 当前机型 & 快捷操作 ----
-        val quick = makeCard("当前机型 / 快捷操作")
+        val quick = makeCard(T("当前机型 / 快捷操作", "Current device / quick actions"))
         modelInfo = TextView(this).apply {
             textSize = 14f
             setTextColor(WHITE)
@@ -164,11 +205,11 @@ class MainActivity : Activity() {
         quick.addView(modelInfo)
 
         val row1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val btnPick = makeButton("选择机型") { showModelDialog() }
+        val btnPick = makeButton(T("选择机型", "Pick model")) { showModelDialog() }
         row1.addView(btnPick, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(8) })
-        val btnRandomAll = makeButton("随机全部") {
+        val btnRandomAll = makeButton(T("随机全部", "Randomize all")) {
             randomAll()
-            saveAll("已随机全部并保存，重启目标应用后生效")
+            saveAll(T("已随机全部并保存，重启目标应用后生效", "Randomized everything and saved; restart target apps to apply"))
         }
         row1.addView(btnRandomAll, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         quick.addView(row1)
@@ -177,24 +218,24 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             setPadding(0, dp(8), 0, 0)
         }
-        val btnRandomCountry = makeButton("随机国家/地区") { randomCountry() }
+        val btnRandomCountry = makeButton(T("随机国家/地区", "Random country")) { randomCountry() }
         row2.addView(btnRandomCountry, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(8) })
-        val btnClearAll = makeButton("全部关闭") {
+        val btnClearAll = makeButton(T("全部关闭", "Turn all off")) {
             for (r in rows.values) r.check.isChecked = false
-            toast("已取消全部开关，点底部按钮保存")
+            toast(T("已取消全部开关，点底部按钮保存", "All switches off; tap the button at the bottom to save"))
         }
         row2.addView(btnClearAll, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         quick.addView(row2)
 
         // 配置对象：默认配置 / 某个 APP 的单独配置
-        configBtn = makeButton("当前编辑：默认配置") { showConfigDialog() }.apply {
+        configBtn = makeButton(T("当前编辑：默认配置", "Editing: default profile")) { showConfigDialog() }.apply {
             setPadding(dp(12), dp(12), dp(12), dp(12))
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = dp(8) }
         }
         quick.addView(configBtn)
-        resetOverrideBtn = makeButton("恢复为跟随默认（删除该 APP 的单独配置）") {
+        resetOverrideBtn = makeButton(T("恢复为跟随默认（删除该 APP 的单独配置）", "Follow default again (delete this app's own profile)")) {
             confirmResetOverride()
         }.apply {
             textSize = 13f
@@ -209,7 +250,12 @@ class MainActivity : Activity() {
 
         // ---- 各分组的字段卡片 ----
         for (group in SpoofSchema.groups) {
-            val card = makeCard(group)
+            val card = makeCard(SpoofSchema.groupTitle(group))
+            when (group) {
+                SpoofSchema.G_SIM -> card.addView(makeButton(T("选择国家 / 运营商（SIM 1）", "Choose country / carrier (SIM 1)")) { showCarrierDialog(1) })
+                SpoofSchema.G_SIM2 -> card.addView(makeButton(T("选择国家 / 运营商（SIM 2）", "Choose country / carrier (SIM 2)")) { showCarrierDialog(2) })
+                SpoofSchema.G_CELL -> card.addView(makeButton(T("按 SIM 1 运营商生成基站", "Generate towers for SIM 1's carrier")) { fillCells(true) })
+            }
             for (def in SpoofSchema.fields) {
                 if (def.group == group) addFieldRow(card, def)
             }
@@ -217,19 +263,19 @@ class MainActivity : Activity() {
         }
 
         // ---- 生效应用 ----
-        val scopeCard = makeCard("生效应用")
+        val scopeCard = makeCard(T("生效应用", "Target apps"))
         scopeCard.addView(TextView(this).apply {
-            text = "只对勾选的应用生效；一个都不选时，作用于 LSPosed 作用域内的全部应用。修改后需强行停止目标应用再重新打开。"
+            text = T("只对勾选的应用生效；一个都不选时，作用于 LSPosed 作用域内的全部应用。修改后需强行停止目标应用再重新打开。", "Only checked apps are spoofed; with none checked, every app in the LSPosed scope is spoofed. After changes, force-stop the target app and reopen it.")
             textSize = 12f
             setTextColor(MUTED)
             setPadding(0, 0, 0, dp(8))
         })
-        targetBtn = makeButton("选择生效应用") { showTargetsDialog() }
+        targetBtn = makeButton(T("选择生效应用", "Choose target apps")) { showTargetsDialog() }
         scopeCard.addView(targetBtn)
         box.addView(scopeCard)
 
         // ---- 保存 ----
-        val btnSave = makeButton("保存并应用", primary = true) { saveAll("已保存，强行停止目标应用后重新打开即可生效") }
+        val btnSave = makeButton(T("保存并应用", "Save & apply"), primary = true) { saveAll(T("已保存，强行停止目标应用后重新打开即可生效", "Saved. Force-stop the target app and reopen it to apply")) }
         btnSave.textSize = 16f
         btnSave.layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -238,7 +284,7 @@ class MainActivity : Activity() {
         box.addView(btnSave)
 
         box.addView(TextView(this).apply {
-            text = "使用步骤：\n1. 在 LSPosed 管理器中启用本模块，并勾选需要伪装的应用（作用域）。\n2. 回到这里点「选择机型」：上方选品牌、下方选型号（顶部可模糊搜索品牌/机型/型号代码），点型号即自动填充；不选则点「随机全部」。\n3. 「语言地区」可点右侧「选择」从下拉列表里模糊搜索，选中后会自动匹配当地默认时区。\n4. 选国家/地区（含「随机国家/地区」）时，「GPS 纬度 / 经度」会自动填成该国首都坐标；想指定别的位置，点 GPS 纬度右侧「地图选点」：可搜索内置离线地名库，也可在地图上点击/拖动标记，或直接手动输入经纬度。\n5. 在「生效应用」里输入应用名或包名模糊搜索并勾选（不选 = 作用域内全部）。\n6. （可选）按应用单独配置：点「当前编辑：默认配置」→「为某个已生效应用单独配置」，会从默认配置复制一份，改完保存即可只对这个 APP 生效；其它已勾选 APP 继续用默认配置。单独配置过的 APP 可随时点「恢复为跟随默认」删除。\n7. 点「保存并应用」，然后强行停止目标应用并重新打开。\n\n说明：本模块只改变被 Hook 应用「看到」的设备信息，不会修改系统本身；IMEI / IMSI / SIM 等字段仅在目标应用有权限读取时才有意义。机型资料来自公开的真实设备指纹，机型库没给的字段（主板/硬件/显示版本/引导程序）会留空不写入。GPS 伪装只影响 android.location 的 LocationManager.getLastKnownLocation 与 Location.getLatitude/getLongitude；使用 Google Play 服务 FusedLocationProviderClient 的定位来自 GMS 进程，无法 Hook。"
+            text = T("使用步骤：\n1. 在 LSPosed 管理器中启用本模块，并勾选需要伪装的应用（作用域）。\n2. 回到这里点「选择机型」：上方选品牌、下方选型号（顶部可模糊搜索品牌/机型/型号代码），点型号即自动填充；不选则点「随机全部」。\n3. 「语言地区」可点右侧「选择」从下拉列表里模糊搜索，选中后会自动匹配当地默认时区。\n4. 选国家/地区（含「随机国家/地区」）时，「GPS 纬度 / 经度」会自动填成该国首都坐标；想指定别的位置，点 GPS 纬度右侧「地图选点」：可搜索内置离线地名库，也可在地图上点击/拖动标记，或直接手动输入经纬度。\n5. 在「生效应用」里输入应用名或包名模糊搜索并勾选（不选 = 作用域内全部）。\n6. （可选）按应用单独配置：点「当前编辑：默认配置」→「为某个已生效应用单独配置」，会从默认配置复制一份，改完保存即可只对这个 APP 生效；其它已勾选 APP 继续用默认配置。单独配置过的 APP 可随时点「恢复为跟随默认」删除。\n7. 点「保存并应用」，然后强行停止目标应用并重新打开。\n\n说明：本模块只改变被 Hook 应用「看到」的设备信息，不会修改系统本身；IMEI / IMSI / SIM 等字段仅在目标应用有权限读取时才有意义。机型资料来自公开的真实设备指纹，机型库没给的字段（主板/硬件/显示版本/引导程序）会留空不写入。GPS 伪装只影响 android.location 的 LocationManager.getLastKnownLocation 与 Location.getLatitude/getLongitude；使用 Google Play 服务 FusedLocationProviderClient 的定位来自 GMS 进程，无法 Hook。", "How to use:\n1. In LSPosed Manager, enable this module and tick the apps to spoof (scope). For system-wide mode also tick System Framework, Phone, Settings and System UI, then reboot.\n2. Tap «Pick model»: brands on top, models below (fuzzy search by brand, name, model code). Tapping a model fills everything; or tap «Randomize all».\n3. Language/region: tap «Pick» to search the list; the matching time zone is set automatically.\n4. Picking a country (or «Random country») sets GPS to its capital. To choose another spot, tap «Map» next to GPS latitude: search the offline place list, tap or drag the marker, or type coordinates.\n5. In «Target apps», search by app name or package and tick them (none = whole scope).\n6. (Optional) Per-app profile: tap «Editing: default profile» → «Give a target app its own profile». It copies the default profile; edits then apply to that app only. Tap «Follow default again» to remove it.\n7. Tap «Save & apply», then force-stop and reopen the target app.\n\nNote: only what hooked apps «see» changes; the modem and your carrier always see the real values. IMEI / IMSI / SIM fields matter only when the app has permission to read them. Model data comes from public real-device fingerprints; missing board / hardware / display / bootloader values are generated to match. GPS spoofing covers android.location (LocationManager, Location); Google Play services' fused location runs in the GMS process and is only covered in system-wide mode.")
             textSize = 12f
             setTextColor(MUTED)
             setPadding(0, dp(14), 0, 0)
@@ -277,9 +323,9 @@ class MainActivity : Activity() {
             et.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             editRow.addView(et)
             val pickBtn = if (def.key == "locale") {
-                makeButton("选择") { showLocaleDialog() }.apply { textSize = 13f }
+                makeButton(T("选择", "Pick")) { showLocaleDialog() }.apply { textSize = 13f }
             } else {
-                makeButton("地图选点") { showGpsDialog() }.apply { textSize = 13f }
+                makeButton(T("地图选点", "Map")) { showGpsDialog() }.apply { textSize = 13f }
             }
             editRow.addView(pickBtn, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -359,7 +405,7 @@ class MainActivity : Activity() {
             val la = latText.toDoubleOrNull()
             val lo = lonText.toDoubleOrNull()
             if (la == null || la < -90.0 || la > 90.0 || lo == null || lo < -180.0 || lo > 180.0) {
-                toast("GPS 坐标无效：纬度需在 -90 ~ 90、经度需在 -180 ~ 180（可点「地图选点」重新选择）")
+                toast(T("GPS 坐标无效：纬度需在 -90 ~ 90、经度需在 -180 ~ 180（可点「地图选点」重新选择）", "Invalid GPS: latitude must be -90 to 90 and longitude -180 to 180 (tap «Map» to pick again)"))
                 return false
             }
         }
@@ -401,7 +447,9 @@ class MainActivity : Activity() {
                 }
             }
         }
-        val defaultBlob = SpoofSchema.makeBlob(defaultFieldMap, targets)
+        val systemWide = systemSwitch.isChecked
+        editor.putBoolean(SpoofSchema.SYSTEM_KEY, systemWide)
+        val defaultBlob = SpoofSchema.makeBlob(defaultFieldMap, targets, systemWide)
         editor.putString(SpoofSchema.BLOB_KEY, defaultBlob)
 
         val map = appBlobs()
@@ -417,7 +465,7 @@ class MainActivity : Activity() {
         if (tip != null) {
             toast(
                 if (remoteOk) tip
-                else "$tip（未连接到 LSPosed，重新打开本应用后会自动补同步）"
+                else T("$tip（未连接到 LSPosed，重新打开本应用后会自动补同步）", "$tip (not connected to LSPosed; it syncs next time you open the app)")
             )
         }
         return true
@@ -427,13 +475,13 @@ class MainActivity : Activity() {
         val model = rows["model"]?.edit?.text?.toString()?.trim().orEmpty()
         val brand = rows["brand"]?.edit?.text?.toString()?.trim().orEmpty()
         val checked = rows.values.count { it.check.isChecked }
-        val base = if (model.isEmpty()) "当前机型：未设置" else "当前机型：$brand $model（已开启 $checked 项）"
-        val scope = editingApp?.let { "｜单独配置：$it" } ?: "｜默认配置"
+        val base = if (model.isEmpty()) T("当前机型：未设置", "Current device: not set") else T("当前机型：$brand $model（已开启 $checked 项）", "Current device: $brand $model ($checked fields on)")
+        val scope = editingApp?.let { T("｜单独配置：$it", " | own profile: $it") } ?: T("｜默认配置", " | default profile")
         modelInfo.text = base + scope
     }
 
     private fun refreshTargetBtn() {
-        targetBtn.text = if (targets.isEmpty()) "选择生效应用（当前：全部作用域应用）" else "选择生效应用（已选 ${targets.size} 个，含单独配置 ${appBlobs().size} 个）"
+        targetBtn.text = if (targets.isEmpty()) T("选择生效应用（当前：全部作用域应用）", "Choose target apps (now: whole scope)") else T("选择生效应用（已选 ${targets.size} 个，含单独配置 ${appBlobs().size} 个）", "Choose target apps (${targets.size} picked, ${appBlobs().size} with own profile)")
     }
 
     // ------------------------------------------------------------------ 配置对象 / 按应用单独配置
@@ -474,11 +522,11 @@ class MainActivity : Activity() {
     private fun refreshConfigBtn() {
         val pkg = editingApp
         if (pkg == null) {
-            configBtn.text = "当前编辑：默认配置（所有未单独配置的生效应用共用）"
+            configBtn.text = T("当前编辑：默认配置（所有未单独配置的生效应用共用）", "Editing: default profile (shared by every target app without its own)")
             resetOverrideBtn.visibility = View.GONE
         } else {
             val label = appLabelMap()[pkg]
-            configBtn.text = "当前编辑：${if (label != null) "$label ($pkg)" else pkg} · 单独配置"
+            configBtn.text = T("当前编辑：${if (label != null) "$label ($pkg)" else pkg} · 单独配置", "Editing: ${if (label != null) "$label ($pkg)" else pkg} · own profile")
             resetOverrideBtn.visibility = View.VISIBLE
         }
     }
@@ -491,7 +539,7 @@ class MainActivity : Activity() {
         loadSaved()
         refreshHeader()
         refreshConfigBtn()
-        toast(if (pkg == null) "已切换到默认配置" else "已切换到 $pkg 的单独配置")
+        toast(if (pkg == null) T("已切换到默认配置", "Switched to the default profile") else T("已切换到 $pkg 的单独配置", "Switched to $pkg's own profile"))
     }
 
     private fun showConfigDialog() {
@@ -499,20 +547,20 @@ class MainActivity : Activity() {
         val overrides = appBlobs().keys.sorted()
         val items = ArrayList<String>()
         val actions = ArrayList<String?>()
-        items.add((if (editingApp == null) "● " else "○ ") + "默认配置（所有未单独配置的生效应用共用）")
+        items.add((if (editingApp == null) "● " else "○ ") + T("默认配置（所有未单独配置的生效应用共用）", "Default profile (shared by every target app without its own)"))
         actions.add(null)
         for (p in overrides) {
             val label = apps[p]
-            items.add((if (editingApp == p) "● " else "○ ") + "单独配置：${if (label != null) "$label ($p)" else p}")
+            items.add((if (editingApp == p) "● " else "○ ") + T("单独配置：${if (label != null) "$label ($p)" else p}", "Own profile: ${if (label != null) "$label ($p)" else p}"))
             actions.add(p)
         }
         val canAdd = targets.isNotEmpty()
         if (canAdd) {
-            items.add("＋ 为某个已生效应用单独配置…（从默认配置复制一份再修改）")
+            items.add(T("＋ 为某个已生效应用单独配置…（从默认配置复制一份再修改）", "+ Give a target app its own profile… (copied from default)"))
             actions.add("__add__")
         }
         val builder = AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-            .setTitle("选择要编辑的配置对象")
+            .setTitle(T("选择要编辑的配置对象", "Choose which profile to edit"))
             .setItems(items.toTypedArray()) { _, which ->
                 val act = actions[which]
                 when (act) {
@@ -521,14 +569,14 @@ class MainActivity : Activity() {
                     else -> switchTo(act)
                 }
             }
-            .setNegativeButton("关闭", null)
-        if (!canAdd) builder.setMessage("要按应用单独配置，请先在「生效应用」里勾选具体应用并保存。")
+            .setNegativeButton(T("关闭", "Close"), null)
+        if (!canAdd) builder.setMessage(T("要按应用单独配置，请先在「生效应用」里勾选具体应用并保存。", "To give an app its own profile, first tick it in «Target apps» and save."))
         builder.show()
     }
 
     private fun showAppPickForOverride() {
         if (targets.isEmpty()) {
-            toast("请先在「生效应用」里勾选具体 APP 并保存，再为它单独配置")
+            toast(T("请先在「生效应用」里勾选具体 APP 并保存，再为它单独配置", "First tick the app in «Target apps» and save, then give it its own profile"))
             return
         }
         val apps = appLabelMap()
@@ -537,10 +585,10 @@ class MainActivity : Activity() {
         val labels = list.map { p ->
             val label = apps[p]
             val name = if (label != null) "$label ($p)" else p
-            if (overrides.containsKey(p)) "$name（已有单独配置，点击进入编辑）" else name
+            if (overrides.containsKey(p)) T("$name（已有单独配置，点击进入编辑）", "$name (has own profile, tap to edit)") else name
         }.toTypedArray()
         AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-            .setTitle("为哪个 APP 单独配置？")
+            .setTitle(T("为哪个 APP 单独配置？", "Which app gets its own profile?"))
             .setItems(labels) { _, which ->
                 val pkg = list[which]
                 val existed = overrides.containsKey(pkg)
@@ -558,9 +606,9 @@ class MainActivity : Activity() {
                 loadSaved()
                 refreshHeader()
                 refreshConfigBtn()
-                toast("已进入 ${if (apps[pkg] != null) apps[pkg]!! + " " else ""}($pkg) 的单独配置，修改后点「保存并应用」")
+                toast(T("已进入 ${if (apps[pkg] != null) apps[pkg]!! + " " else ""}($pkg) 的单独配置，修改后点「保存并应用」", "Now editing ${if (apps[pkg] != null) apps[pkg]!! + " " else ""}($pkg)'s own profile; tap «Save & apply» when done"))
             }
-            .setNegativeButton("取消", null)
+            .setNegativeButton(T("取消", "Cancel"), null)
             .show()
     }
 
@@ -568,9 +616,9 @@ class MainActivity : Activity() {
         val pkg = editingApp ?: return
         val label = appLabelMap()[pkg]
         AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-            .setTitle("恢复为跟随默认？")
-            .setMessage("将删除 ${if (label != null) "$label ($pkg)" else pkg} 的单独配置，之后它重新使用「默认配置」。")
-            .setPositiveButton("恢复跟随默认") { _, _ ->
+            .setTitle(T("恢复为跟随默认？", "Follow default again?"))
+            .setMessage(T("将删除 ${if (label != null) "$label ($pkg)" else pkg} 的单独配置，之后它重新使用「默认配置」。", "This deletes the own profile of ${if (label != null) "$label ($pkg)" else pkg}; it will use the default profile again."))
+            .setPositiveButton(T("恢复跟随默认", "Follow default")) { _, _ ->
                 val map = appBlobs()
                 map.remove(pkg)
                 val appJson = mapToJson(map)
@@ -582,9 +630,9 @@ class MainActivity : Activity() {
                 refreshHeader()
                 refreshConfigBtn()
                 refreshTargetBtn()
-                toast(if (ok) "已删除单独配置，$pkg 重新跟随默认配置" else "已删除单独配置（未连接到 LSPosed，重新打开本应用后自动补同步）")
+                toast(if (ok) T("已删除单独配置，$pkg 重新跟随默认配置", "Own profile deleted; $pkg follows the default profile again") else T("已删除单独配置（未连接到 LSPosed，重新打开本应用后自动补同步）", "Own profile deleted (not connected to LSPosed; it syncs next time you open the app)"))
             }
-            .setNegativeButton("取消", null)
+            .setNegativeButton(T("取消", "Cancel"), null)
             .show()
     }
 
@@ -611,15 +659,15 @@ class MainActivity : Activity() {
             tzRow.edit.setText(c.timezone)
             tzRow.check.isChecked = true
             lastAutoTz = c.timezone
-            toast("已选择 ${c.locale}（${c.label}），时区自动设为 ${c.timezone}")
+            toast(T("已选择 ${c.locale}（${c.label}），时区自动设为 ${c.timezone}", "Picked ${c.locale} (${c.name}); time zone set to ${c.timezone}"))
         }
     }
 
     private fun showLocaleDialog() {
         val items = Presets.countries
-            .map { "${it.locale}  ·  ${it.label}" to "${it.locale} ${it.label} ${it.iso}" }
+            .map { "${it.locale}  ·  ${it.name}" to "${it.locale} ${it.label} ${L10n.countryEn(it.iso)} ${it.iso}" }
             .sortedBy { it.first.lowercase() }
-        showSearchSingleChoice("选择语言地区（自动匹配当地时区）", items) { idx ->
+        showSearchSingleChoice(T("选择语言地区（自动匹配当地时区）", "Pick language/region (sets the local time zone)"), items) { idx ->
             val display = items[idx].first
             val tag = display.substringBefore("  ·").trim()
             applyLocale(tag)
@@ -669,9 +717,9 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        val search = makeInput("搜索地名：北京 / 东京 / Tokyo / 巴黎（离线库 ${places.size} 个地点）")
+        val search = makeInput(T("搜索地名：北京 / 东京 / Tokyo / 巴黎（离线库 ${places.size} 个地点）", "Search places: Tokyo / Paris / Algiers (${places.size} offline places)"))
         searchRow.addView(search, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        val clearBtn = makeButton("清空") { search.setText("") }.apply { textSize = 13f }
+        val clearBtn = makeButton(T("清空", "Clear")) { search.setText("") }.apply { textSize = 13f }
         searchRow.addView(clearBtn, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { leftMargin = dp(6) })
@@ -699,8 +747,8 @@ class MainActivity : Activity() {
 
         // ---- 坐标输入 ----
         val numType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL or InputType.TYPE_NUMBER_FLAG_SIGNED
-        val latIn = makeInput("纬度 -90~90").apply { inputType = numType; setText(fmtCoord(curLat)) }
-        val lonIn = makeInput("经度 -180~180").apply { inputType = numType; setText(fmtCoord(curLon)) }
+        val latIn = makeInput(T("纬度 -90~90", "Latitude -90~90")).apply { inputType = numType; setText(fmtCoord(curLat)) }
+        val lonIn = makeInput(T("经度 -180~180", "Longitude -180~180")).apply { inputType = numType; setText(fmtCoord(curLon)) }
         val coordRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -711,7 +759,7 @@ class MainActivity : Activity() {
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(6) })
         box.addView(TextView(this).apply {
-            text = "点击地图或拖动标记选点，经纬度会同步到上方输入框，也可直接手动修改；底图瓦片需联网加载，无网时仍可选点。"
+            text = T("点击地图或拖动标记选点，经纬度会同步到上方输入框，也可直接手动修改；底图瓦片需联网加载，无网时仍可选点。", "Tap the map or drag the marker; coordinates sync to the fields above and can be edited. Map tiles need internet, but picking works offline.")
             textSize = 11f
             setTextColor(MUTED)
             setPadding(dp(2), dp(4), 0, 0)
@@ -801,27 +849,27 @@ class MainActivity : Activity() {
         }
 
         val dlg = AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-            .setTitle("GPS 地图选点")
+            .setTitle(T("GPS 地图选点", "GPS map picker"))
             .setView(box)
-            .setPositiveButton("使用此坐标", null)
-            .setNegativeButton("取消", null)
+            .setPositiveButton(T("使用此坐标", "Use these coordinates"), null)
+            .setNegativeButton(T("取消", "Cancel"), null)
             .create()
         dlg.setOnShowListener {
             dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 val la = latIn.text.toString().trim().toDoubleOrNull()
                 val lo = lonIn.text.toString().trim().toDoubleOrNull()
                 if (la == null || la < -90.0 || la > 90.0) {
-                    toast("纬度需为 -90 ~ 90 的数字")
+                    toast(T("纬度需为 -90 ~ 90 的数字", "Latitude must be a number from -90 to 90"))
                     return@setOnClickListener
                 }
                 if (lo == null || lo < -180.0 || lo > 180.0) {
-                    toast("经度需为 -180 ~ 180 的数字")
+                    toast(T("经度需为 -180 ~ 180 的数字", "Longitude must be a number from -180 to 180"))
                     return@setOnClickListener
                 }
                 setField("gps_lat", fmtCoord(la))
                 setField("gps_lon", fmtCoord(lo))
                 dlg.dismiss()
-                toast("已填入 GPS 坐标（${fmtCoord(la)}, ${fmtCoord(lo)}），点「保存并应用」生效")
+                toast(T("已填入 GPS 坐标（${fmtCoord(la)}, ${fmtCoord(lo)}），点「保存并应用」生效", "GPS set to (${fmtCoord(la)}, ${fmtCoord(lo)}); tap «Save & apply» to apply"))
             }
         }
         dlg.setOnDismissListener {
@@ -849,7 +897,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(10), dp(20), 0)
         }
-        val search = makeInput("输入关键字模糊搜索")
+        val search = makeInput(T("输入关键字模糊搜索", "Type to search"))
         val listView = ListView(this).apply {
             divider = null
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(360))
@@ -898,7 +946,7 @@ class MainActivity : Activity() {
         val dlg = AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
             .setTitle(title)
             .setView(box)
-            .setNegativeButton("取消", null)
+            .setNegativeButton(T("取消", "Cancel"), null)
             .create()
 
         listView.setOnItemClickListener { _, _, position, _ ->
@@ -933,7 +981,7 @@ class MainActivity : Activity() {
         val groups = Presets.groups(this)
         val total = groups.sumOf { it.models.size }
         if (groups.isEmpty()) {
-            toast("机型库读取失败，请重新安装应用")
+            toast(T("机型库读取失败，请重新安装应用", "Couldn't read the model library; please reinstall the app"))
             return
         }
 
@@ -941,7 +989,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(10), dp(20), 0)
         }
-        val search = makeInput("模糊搜索：品牌 / 机型名 / 型号代码 / 设备代号")
+        val search = makeInput(T("模糊搜索：品牌 / 机型名 / 型号代码 / 设备代号", "Search: brand / name / model code / codename"))
         box.addView(search)
 
         fun sectionLabel(t: String) = TextView(this).apply {
@@ -951,14 +999,14 @@ class MainActivity : Activity() {
             setPadding(dp(2), dp(8), 0, dp(4))
         }
 
-        box.addView(sectionLabel("品牌"))
+        box.addView(sectionLabel(T("品牌", "Brands")))
         val brandList = ListView(this).apply {
             divider = null
             background = rounded(INPUT_BG, 8, BORDER)
         }
         box.addView(brandList, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(136)))
 
-        box.addView(sectionLabel("型号（点击直接应用）"))
+        box.addView(sectionLabel(T("型号（点击直接应用）", "Models (tap to apply)")))
         val modelList = ListView(this).apply {
             divider = null
             background = rounded(INPUT_BG, 8, BORDER)
@@ -986,7 +1034,7 @@ class MainActivity : Activity() {
                 val g = groups[idx]
                 val selected = idx == selBrand
                 val tv = TextView(this@MainActivity).apply {
-                    text = "${g.name}  ${g.en}  ·  ${g.models.size} 款"
+                    text = T("${g.name}  ${g.en}  ·  ${g.models.size} 款", "${g.en}  ·  ${g.models.size} models")
                     textSize = 14f
                     setTextColor(if (selected) ACCENT_LIGHT else WHITE)
                     if (selected) setTypeface(typeface, Typeface.BOLD)
@@ -1009,13 +1057,13 @@ class MainActivity : Activity() {
                     setPadding(dp(12), dp(8), dp(12), dp(8))
                 }
                 col.addView(TextView(this@MainActivity).apply {
-                    text = if (m.name == m.model) m.model else "${m.name}（${m.model}）"
+                    text = if (m.name == m.model) m.model else T("${m.name}（${m.model}）", "${m.name} (${m.model})")
                     textSize = 15f
                     setTextColor(WHITE)
                 })
                 val sub = buildString {
                     append(m.brand).append(" · ").append(m.device)
-                    if (m.release.isNotEmpty()) append(" · Android ").append(m.release)
+                    if (m.release.isNotEmpty()) append(if (m.isApple) " · iOS " else " · Android ").append(m.release)
                 }
                 col.addView(TextView(this@MainActivity).apply {
                     text = sub
@@ -1063,9 +1111,9 @@ class MainActivity : Activity() {
         }
 
         val dlg = AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-            .setTitle("选择机型（${groups.size} 个品牌 · $total 款）")
+            .setTitle(T("选择机型（${groups.size} 个品牌 · $total 款）", "Pick model (${groups.size} brands · $total models)"))
             .setView(box)
-            .setNegativeButton("取消", null)
+            .setNegativeButton(T("取消", "Cancel"), null)
             .create()
 
         search.addTextChangedListener(object : TextWatcher {
@@ -1084,7 +1132,7 @@ class MainActivity : Activity() {
             val m = shownModels[position]
             applyModel(m)
             dlg.dismiss()
-            toast("已填充 ${m.name}（${m.model}），点「保存并应用」生效")
+            toast(T("已填充 ${m.name}（${m.model}），点「保存并应用」生效", "Filled ${m.name} (${m.model}); tap «Save & apply» to apply"))
         }
 
         rebuild()
@@ -1095,17 +1143,17 @@ class MainActivity : Activity() {
     private fun randomAll() {
         val all = Presets.allModels(this)
         if (all.isEmpty()) {
-            toast("机型库为空，无法随机机型")
+            toast(T("机型库为空，无法随机机型", "Model library is empty; can't randomize"))
             return
         }
         val preset = all.random()
         applyModel(preset)
 
         setField("android_id", Rand.androidId())
-        setField("imei", Rand.imei())
-        setField("imei2", Rand.imei())
+        setField("imei", Gen.imeiFor(preset.brand))
+        setField("imei2", Gen.imeiFor(preset.brand))
         setField("meid", Rand.meid())
-        setField("serial", Rand.serial())
+        setField("serial", Gen.serialFor(preset.brand))
         setField("wifi_mac", Rand.mac())
         setField("wifi_bssid", Rand.mac())
         setField("wifi_ssid", Rand.ssid())
@@ -1121,24 +1169,69 @@ class MainActivity : Activity() {
     private fun randomCountry() {
         val c = Presets.countries.random()
         fillMobile(c)
-        val gpsTip = if (c.capital.isNotEmpty()) "，GPS 默认为${c.capital}（${fmtCoord(c.lat)}, ${fmtCoord(c.lon)}）" else ""
-        saveAll("已切换到 ${c.label}（${c.operatorName}），时区 ${c.timezone}$gpsTip，已保存")
+        val gpsTip = if (c.capital.isNotEmpty()) T("，GPS 默认为${c.capital}（${fmtCoord(c.lat)}, ${fmtCoord(c.lon)}）", ", GPS set to the capital (${fmtCoord(c.lat)}, ${fmtCoord(c.lon)})") else ""
+        saveAll(T("已切换到 ${c.label}（${c.operatorName}），时区 ${c.timezone}$gpsTip，已保存", "Switched to ${c.name} (${c.operatorName}), time zone ${c.timezone}$gpsTip; saved"))
     }
 
-    private fun fillMobile(c: CountryProfile) {
-        setField("sim_operator", c.simOperator)
-        setField("sim_operator_name", c.operatorName)
-        setField("sim_country", c.iso)
-        setField("subscriber_id", Rand.imsi(c.mcc))
-        setField("sim_serial", Rand.iccid())
-        setField("phone_number", Rand.phone(c))
+    /** Fill SIM 1 (plus time zone, language, GPS and towers) from a country profile. */
+    private fun fillMobile(c: CountryProfile, op: Pair<String, String>? = null) {
+        fillSim(1, c, op)
         setField("timezone", c.timezone)
         setField("locale", c.locale)
         lastAutoTz = c.timezone
-        // 选择国家/地区后，GPS 默认取首都坐标（仍可用「地图选点」改成任意坐标）
+        // GPS defaults to the capital (change it any time with «Map»)
         if (c.lat != 0.0 || c.lon != 0.0) {
             setField("gps_lat", fmtCoord(c.lat))
             setField("gps_lon", fmtCoord(c.lon))
+        }
+        fillCells(false)
+    }
+
+    /** Fill one SIM slot's fields so operator code, IMSI, ICCID, country and number all agree. */
+    private fun fillSim(slot: Int, c: CountryProfile, op: Pair<String, String>? = null) {
+        val (code, name) = op ?: (c.simOperator to c.operatorName)
+        val s = if (slot == 2) "2" else ""
+        setField(if (slot == 2) "sim2_operator" else "sim_operator", code)
+        setField(if (slot == 2) "sim2_operator_name" else "sim_operator_name", name)
+        setField(if (slot == 2) "sim2_country" else "sim_country", c.iso)
+        setField("subscriber_id$s", Rand.imsi(code))
+        setField("sim_serial$s", Rand.iccid(c.callingCode, code.drop(3)))
+        setField("phone_number$s", Rand.phone(c))
+    }
+
+    /** Fill the cell-tower fields (SIM 1's carrier is used for the towers' MCC/MNC). */
+    private fun fillCells(toastIt: Boolean) {
+        for ((k, v) in Gen.cellFields()) setField(k, v)
+        if (toastIt) {
+            val op = rows["sim_operator_name"]?.edit?.text?.toString()?.trim().orEmpty()
+            toast(T("已生成基站（${op.ifEmpty { "SIM 1" }}），点「保存并应用」生效", "Towers generated for ${op.ifEmpty { "SIM 1" }}; tap «Save & apply»"))
+        }
+    }
+
+    /** Country list, then that country's carriers, for SIM [slot]. */
+    private fun showCarrierDialog(slot: Int) {
+        val list = Presets.countries.sortedBy { it.name.lowercase() }
+        val items = list.map { c ->
+            "${c.name}  ·  ${c.operators.size} " + T("个运营商", if (c.operators.size == 1) "carrier" else "carriers") to
+                "${c.label} ${L10n.countryEn(c.iso)} ${c.iso} ${c.operators.joinToString(" ") { it.second }}"
+        }
+        showSearchSingleChoice(T("SIM $slot：选择国家/地区", "SIM $slot: choose country"), items) { idx ->
+            val c = list[idx]
+            val ops = c.operators
+            val applyOp = { op: Pair<String, String> ->
+                if (slot == 1) fillMobile(c, op) else fillSim(2, c, op)
+                refreshHeader()
+                toast(T("SIM $slot 已设为 ${c.name} · ${op.second}，点「保存并应用」生效", "SIM $slot set to ${c.name} · ${op.second}; tap «Save & apply»"))
+            }
+            if (ops.size == 1) {
+                applyOp(ops[0])
+            } else {
+                AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                    .setTitle(T("${c.name}：选择运营商", "${c.name}: choose carrier"))
+                    .setItems(ops.map { "${it.second}  (${it.first})" }.toTypedArray()) { _, w -> applyOp(ops[w]) }
+                    .setNegativeButton(T("取消", "Cancel"), null)
+                    .show()
+            }
         }
     }
 
@@ -1166,7 +1259,7 @@ class MainActivity : Activity() {
             .sortedBy { it.second.lowercase() }
 
         if (apps.isEmpty()) {
-            toast("没有找到可选择的已安装应用")
+            toast(T("没有找到可选择的已安装应用", "No installed apps found"))
             return
         }
 
@@ -1178,14 +1271,14 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(10), dp(20), 0)
         }
-        val search = makeInput("输入应用名或包名模糊搜索")
+        val search = makeInput(T("输入应用名或包名模糊搜索", "Search by app name or package"))
         val countTv = TextView(this).apply {
             textSize = 12f
             setTextColor(MUTED)
             setPadding(dp(2), dp(8), 0, 0)
         }
         fun updateCount() {
-            countTv.text = "已勾选 ${checked.values.count { it }} 个应用"
+            countTv.text = T("已勾选 ${checked.values.count { it }} 个应用", "${checked.values.count { it }} apps ticked")
         }
         updateCount()
 
@@ -1227,7 +1320,7 @@ class MainActivity : Activity() {
                 })
                 if (appBlobs().containsKey(pkg)) {
                     col.addView(TextView(this@MainActivity).apply {
-                        text = "已单独配置"
+                        text = T("已单独配置", "Own profile")
                         textSize = 11f
                         setTextColor(ACCENT_LIGHT)
                     })
@@ -1268,20 +1361,20 @@ class MainActivity : Activity() {
         }
 
         AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-            .setTitle("选择生效应用（${apps.size} 个可安装应用）")
+            .setTitle(T("选择生效应用（${apps.size} 个可安装应用）", "Choose target apps (${apps.size} installed)"))
             .setView(box)
-            .setPositiveButton("确定") { _, _ ->
+            .setPositiveButton(T("确定", "OK")) { _, _ ->
                 targets.clear()
                 apps.forEach { app -> if (checked[app.first] == true) targets.add(app.first) }
                 refreshTargetBtn()
-                toast("已选择 ${targets.size} 个应用，记得点「保存并应用」")
+                toast(T("已选择 ${targets.size} 个应用，记得点「保存并应用」", "${targets.size} apps picked; remember to tap «Save & apply»"))
             }
-            .setNeutralButton("清空选择") { _, _ ->
+            .setNeutralButton(T("清空选择", "Clear selection")) { _, _ ->
                 targets.clear()
                 checked.keys.forEach { checked[it] = false }
                 refreshTargetBtn()
             }
-            .setNegativeButton("取消", null)
+            .setNegativeButton(T("取消", "Cancel"), null)
             .show()
     }
 }

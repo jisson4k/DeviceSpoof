@@ -5,77 +5,117 @@ import android.content.SharedPreferences
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** 一个可伪装字段的定义 */
+/** One spoofable field. Labels come in both languages; [label] follows the current UI language. */
 data class FieldDef(
     val key: String,
-    val label: String,
+    val zh: String,
+    val en: String,
     val group: String,
-    val hint: String = ""
-)
+    val hintZh: String = "",
+    val hintEn: String = hintZh
+) {
+    val label: String get() = T(zh, en)
+    val hint: String get() = T(hintZh, hintEn)
+}
 
-/** 字段表、分组、SharedPreferences 读写约定 */
+/** Field table, groups and the SharedPreferences / blob conventions. */
 object SpoofSchema {
-    const val MODULE_PKG = "io.github.yarbtu.devicespoof"
+    const val MODULE_PKG = "app.mirage.zh"
     const val PREFS = "devicespoof"
-    const val AUTHORITY = "io.github.yarbtu.devicespoof.config"
+    const val AUTHORITY = "app.mirage.zh.config"
     const val BLOB_KEY = "json_blob"
     const val TARGETS_KEY = "targets"
 
+    /** System-wide mode switch (local pref) and its flag inside the default blob. */
+    const val SYSTEM_KEY = "system_wide"
+    const val BLOB_SYSTEM = "system"
+
     /**
-     * 按应用单独配置（v1.4.0 起）：
-     * 本地 SharedPreferences 与 LSPosed 远程偏好里都用键 app_blobs 保存一个 JSON 对象 { 包名 -> 该应用的配置 blob }。
-     * 目标进程优先取自己包名对应的 blob（单独配置），没有则用默认 blob（json_blob，受 targets 白名单约束）。
+     * Per-app profiles: JSON object { package -> blob } under app_blobs, both locally and in
+     * LSPosed remote prefs. A target process prefers its own blob, else the default one.
      */
     const val APP_BLOBS_KEY = "app_blobs"
 
-    const val G_BUILD = "设备型号信息（Build）"
-    const val G_ID = "设备标识"
-    const val G_NET = "网络信息"
-    const val G_SIM = "SIM 卡 / 运营商"
-    const val G_SYS = "系统环境 / GPS 定位"
+    // Group ids (stable, never shown directly)
+    const val G_BUILD = "build"
+    const val G_ID = "id"
+    const val G_NET = "net"
+    const val G_SIM = "sim"
+    const val G_SIM2 = "sim2"
+    const val G_CELL = "cell"
+    const val G_SYS = "sys"
 
-    val groups = listOf(G_BUILD, G_ID, G_NET, G_SIM, G_SYS)
+    val groups = listOf(G_BUILD, G_ID, G_NET, G_SIM, G_SIM2, G_CELL, G_SYS)
+
+    fun groupTitle(g: String): String = when (g) {
+        G_BUILD -> T("设备型号信息（Build）", "Device model (Build)")
+        G_ID -> T("设备标识", "Device identifiers")
+        G_NET -> T("网络信息", "Network")
+        G_SIM -> T("SIM 卡 1 / 运营商", "SIM 1 / carrier")
+        G_SIM2 -> T("SIM 卡 2 / 运营商", "SIM 2 / carrier")
+        G_CELL -> T("基站（伪造信号塔）", "Cell towers (fake)")
+        G_SYS -> T("系统环境 / GPS 定位", "System / GPS location")
+        else -> g
+    }
 
     val fields: List<FieldDef> = listOf(
         // ---- Build ----
-        FieldDef("brand", "品牌 BRAND", G_BUILD, "Xiaomi"),
-        FieldDef("manufacturer", "制造商 MANUFACTURER", G_BUILD, "Xiaomi"),
-        FieldDef("model", "型号 MODEL", G_BUILD, "23127PN0CC"),
-        FieldDef("device", "设备代号 DEVICE", G_BUILD, "houji"),
-        FieldDef("product", "产品名 PRODUCT", G_BUILD, "houji"),
-        FieldDef("board", "主板 BOARD", G_BUILD, "kalama"),
-        FieldDef("hardware", "硬件 HARDWARE", G_BUILD, "qcom"),
-        FieldDef("display", "显示版本 DISPLAY", G_BUILD, "UKQ1.230804.001"),
-        FieldDef("build_id", "构建编号 ID", G_BUILD, "UKQ1.230804.001"),
-        FieldDef("bootloader", "引导程序 BOOTLOADER", G_BUILD, "unknown"),
-        FieldDef("fingerprint", "系统指纹 FINGERPRINT", G_BUILD, "品牌/产品/设备:版本/ID/增量:类型/标签"),
-        FieldDef("serial", "序列号 SERIAL", G_BUILD, "随机字母数字"),
+        FieldDef("brand", "品牌 BRAND", "Brand", G_BUILD, "Xiaomi"),
+        FieldDef("manufacturer", "制造商 MANUFACTURER", "Manufacturer", G_BUILD, "Xiaomi"),
+        FieldDef("model", "型号 MODEL", "Model", G_BUILD, "23127PN0CC"),
+        FieldDef("device", "设备代号 DEVICE", "Device (codename)", G_BUILD, "houji"),
+        FieldDef("product", "产品名 PRODUCT", "Product", G_BUILD, "houji"),
+        FieldDef("board", "主板 BOARD", "Board", G_BUILD, "kalama"),
+        FieldDef("hardware", "硬件 HARDWARE", "Hardware", G_BUILD, "qcom"),
+        FieldDef("display", "显示版本 DISPLAY", "Display (build string)", G_BUILD, "UKQ1.230804.001"),
+        FieldDef("build_id", "构建编号 ID", "Build ID", G_BUILD, "UKQ1.230804.001"),
+        FieldDef("bootloader", "引导程序 BOOTLOADER", "Bootloader", G_BUILD, "unknown"),
+        FieldDef("fingerprint", "系统指纹 FINGERPRINT", "Fingerprint", G_BUILD,
+            "品牌/产品/设备:版本/ID/增量:类型/标签", "brand/product/device:release/id/incremental:type/tags"),
+        FieldDef("serial", "序列号 SERIAL", "Serial number", G_BUILD, "随机字母数字", "random letters & digits"),
+        FieldDef("device_name", "设备名称（设置里显示）", "Device name (shown in Settings)", G_BUILD, "iPhone 17 Pro"),
+        FieldDef("user_agent", "浏览器 User-Agent", "Browser User-Agent", G_BUILD,
+            "留空 = 自动", "empty = automatic"),
 
-        // ---- 设备标识 ----
-        FieldDef("android_id", "Android ID", G_ID, "16 位十六进制"),
-        FieldDef("imei", "IMEI（卡槽 1）", G_ID, "15 位数字"),
-        FieldDef("imei2", "IMEI（卡槽 2）", G_ID, "15 位数字"),
-        FieldDef("meid", "MEID", G_ID, "14 位十六进制"),
+        // ---- Identifiers ----
+        FieldDef("android_id", "Android ID", "Android ID", G_ID, "16 位十六进制", "16 hex chars"),
+        FieldDef("imei", "IMEI（卡槽 1）", "IMEI (slot 1)", G_ID, "15 位数字", "15 digits"),
+        FieldDef("imei2", "IMEI（卡槽 2）", "IMEI (slot 2)", G_ID, "15 位数字", "15 digits"),
+        FieldDef("meid", "MEID", "MEID", G_ID, "14 位十六进制", "14 hex chars"),
 
-        // ---- 网络 ----
-        FieldDef("wifi_mac", "Wi-Fi MAC", G_NET, "02:xx:xx:xx:xx:xx"),
-        FieldDef("wifi_bssid", "Wi-Fi BSSID（路由器）", G_NET, "02:xx:xx:xx:xx:xx"),
-        FieldDef("wifi_ssid", "Wi-Fi 名称 SSID", G_NET, "不含引号"),
-        FieldDef("bt_mac", "蓝牙 MAC", G_NET, "02:xx:xx:xx:xx:xx"),
+        // ---- Network ----
+        FieldDef("wifi_mac", "Wi-Fi MAC", "Wi-Fi MAC", G_NET, "02:xx:xx:xx:xx:xx"),
+        FieldDef("wifi_bssid", "Wi-Fi BSSID（路由器）", "Wi-Fi BSSID (router)", G_NET, "02:xx:xx:xx:xx:xx"),
+        FieldDef("wifi_ssid", "Wi-Fi 名称 SSID", "Wi-Fi name (SSID)", G_NET, "不含引号", "without quotes"),
+        FieldDef("bt_mac", "蓝牙 MAC", "Bluetooth MAC", G_NET, "02:xx:xx:xx:xx:xx"),
 
-        // ---- SIM ----
-        FieldDef("sim_operator", "运营商代码 SIM Operator", G_SIM, "46000（MCC+MNC）"),
-        FieldDef("sim_operator_name", "运营商名称", G_SIM, "China Mobile"),
-        FieldDef("sim_country", "国家代码", G_SIM, "cn（小写两位）"),
-        FieldDef("subscriber_id", "IMSI（用户 ID）", G_SIM, "15 位数字"),
-        FieldDef("sim_serial", "ICCID（SIM 序列号）", G_SIM, "20 位数字"),
-        FieldDef("phone_number", "本机号码", G_SIM, "138xxxxxxxx"),
+        // ---- SIM 1 ----
+        FieldDef("sim_operator", "运营商代码 MCC+MNC", "Operator code (MCC+MNC)", G_SIM, "46000"),
+        FieldDef("sim_operator_name", "运营商名称", "Operator name", G_SIM, "China Mobile"),
+        FieldDef("sim_country", "国家代码", "Country code", G_SIM, "cn（小写两位）", "cn (2 lowercase letters)"),
+        FieldDef("subscriber_id", "IMSI（用户 ID）", "IMSI (subscriber ID)", G_SIM, "15 位数字", "15 digits"),
+        FieldDef("sim_serial", "ICCID（SIM 序列号）", "ICCID (SIM serial)", G_SIM, "19–20 位数字", "19–20 digits"),
+        FieldDef("phone_number", "本机号码", "Phone number", G_SIM, "+8613800000000"),
 
-        // ---- 系统 / GPS ----
-        FieldDef("gps_lat", "GPS 纬度 Latitude", G_SYS, "39.9042（-90 ~ 90）"),
-        FieldDef("gps_lon", "GPS 经度 Longitude", G_SYS, "116.4074（-180 ~ 180）"),
-        FieldDef("timezone", "时区", G_SYS, "Asia/Shanghai"),
-        FieldDef("locale", "语言地区", G_SYS, "zh-CN")
+        // ---- SIM 2 ----
+        FieldDef("sim2_operator", "运营商代码 MCC+MNC", "Operator code (MCC+MNC)", G_SIM2, "46001"),
+        FieldDef("sim2_operator_name", "运营商名称", "Operator name", G_SIM2, "China Unicom"),
+        FieldDef("sim2_country", "国家代码", "Country code", G_SIM2, "cn"),
+        FieldDef("subscriber_id2", "IMSI（用户 ID）", "IMSI (subscriber ID)", G_SIM2, "15 位数字", "15 digits"),
+        FieldDef("sim_serial2", "ICCID（SIM 序列号）", "ICCID (SIM serial)", G_SIM2, "19–20 位数字", "19–20 digits"),
+        FieldDef("phone_number2", "本机号码", "Phone number", G_SIM2, "+8613100000000"),
+
+        // ---- Cell towers ----
+        FieldDef("cell_tac", "跟踪区码 TAC / LAC", "Area code (TAC / LAC)", G_CELL, "1–65535"),
+        FieldDef("cell_ci", "小区 ID（CI）", "Cell ID (CI)", G_CELL, "LTE 28 位 / 5G 36 位", "LTE 28-bit / 5G 36-bit"),
+        FieldDef("cell_pci", "物理小区 PCI", "Physical cell ID (PCI)", G_CELL, "0–503"),
+        FieldDef("cell_earfcn", "频点 EARFCN", "Channel (EARFCN)", G_CELL, "1300"),
+
+        // ---- System / GPS ----
+        FieldDef("gps_lat", "GPS 纬度 Latitude", "GPS latitude", G_SYS, "39.9042（-90 ~ 90）", "36.7538 (-90 to 90)"),
+        FieldDef("gps_lon", "GPS 经度 Longitude", "GPS longitude", G_SYS, "116.4074（-180 ~ 180）", "3.0588 (-180 to 180)"),
+        FieldDef("timezone", "时区", "Time zone", G_SYS, "Asia/Shanghai", "Africa/Algiers"),
+        FieldDef("locale", "语言地区", "Language / region", G_SYS, "zh-CN", "ar-DZ")
     )
 
     fun prefs(ctx: Context): SharedPreferences =
@@ -84,8 +124,8 @@ object SpoofSchema {
     fun onKey(key: String) = "on_$key"
     fun valKey(key: String) = "v_$key"
 
-    /** 把「已勾选且非空」的字段和生效应用打包成 JSON，供被 Hook 的应用读取 */
-    fun makeBlob(fields: Map<String, String>, targets: Set<String>): String {
+    /** Pack enabled, non-empty fields and target apps into the JSON the hooked apps read. */
+    fun makeBlob(fields: Map<String, String>, targets: Set<String>, systemWide: Boolean = false): String {
         val f = JSONObject()
         for ((k, v) in fields) {
             if (v.isNotEmpty()) f.put(k, v)
@@ -95,6 +135,7 @@ object SpoofSchema {
         val root = JSONObject()
         root.put("fields", f)
         root.put("targets", arr)
+        root.put(BLOB_SYSTEM, systemWide)
         return root.toString()
     }
 }

@@ -20,9 +20,17 @@ data class ModelPreset(
     val bootloader: String,
     val fingerprint: String,
     /** 指纹对应的 Android 版本号，仅用于列表展示，不写入字段 */
-    val release: String = ""
+    val release: String = "",
+    /** Full browser User-Agent for this device (iPhones); empty = derived automatically. */
+    val userAgent: String = "",
+    /** Name shown in Settings / Bluetooth ("iPhone", "Galaxy S25 Ultra"). */
+    val deviceName: String = ""
 ) {
+    val isApple: Boolean get() = brand.equals("Apple", ignoreCase = true)
+
     fun toMap(): Map<String, String> = mapOf(
+        "device_name" to deviceName,
+        "user_agent" to userAgent,
         "brand" to brand,
         "manufacturer" to manufacturer,
         "model" to model,
@@ -57,7 +65,22 @@ data class CountryProfile(
     val lat: Double = 0.0,
     /** 首都经度（选国家时作为默认 GPS 经度） */
     val lon: Double = 0.0
-)
+) {
+    /** Country name in the current UI language. */
+    val name: String get() = T(label, L10n.countryEn(iso))
+
+    /** International calling code without "+", e.g. "213" for Algeria. */
+    val callingCode: String get() = Presets.callingCodes[iso] ?: "1"
+
+    /** All operators known for this country: (MCC+MNC, name). The profile's own operator is first. */
+    val operators: List<Pair<String, String>> get() {
+        val extra = Presets.extraOperators[iso].orEmpty()
+        val list = ArrayList<Pair<String, String>>()
+        list.add(simOperator to operatorName)
+        for (e in extra) if (list.none { it.first == e.first }) list.add(e)
+        return list
+    }
+}
 
 /** 离线地名库条目（assets/places.json）：用于地图选点对话框的关键字搜索 */
 data class Place(
@@ -97,7 +120,7 @@ object Presets {
                     out.add(Place(o.optString("n"), o.optString("e"), o.optString("c"), o.optDouble("lat", Double.NaN), o.optDouble("lon", Double.NaN)))
                 }
             } catch (e: Exception) {
-                android.util.Log.w("DeviceSpoof", "读取地名库失败: " + e)
+                android.util.Log.w("DeviceSpoof", "Failed to read place library: " + e)
             }
             cachedPlaces = out
             return out
@@ -146,8 +169,10 @@ object Presets {
                             buildId = m.optString("buildId"),
                             bootloader = m.optString("bootloader"),
                             fingerprint = m.optString("fingerprint"),
-                            release = m.optString("release")
-                        )
+                            release = m.optString("release"),
+                            userAgent = m.optString("userAgent"),
+                            deviceName = m.optString("deviceName")
+                        ).let { Gen.complete(it) }
                     )
                 }
                 if (models.isNotEmpty()) {
@@ -155,7 +180,7 @@ object Presets {
                 }
             }
         } catch (e: Exception) {
-            android.util.Log.w("DeviceSpoof", "读取机型库失败: " + e)
+            android.util.Log.w("DeviceSpoof", "Failed to read model library: " + e)
         }
         return out
     }
@@ -208,7 +233,7 @@ object Presets {
         CountryProfile("eg", "埃及", "602", "60201", "Vodafone Egypt", "Africa/Cairo", "ar-EG", listOf("01"), 10, "开罗", 30.0444, 31.2357),
         CountryProfile("ma", "摩洛哥", "604", "60401", "IAM", "Africa/Casablanca", "ar-MA", listOf("06"), 9, "拉巴特", 34.0218, -6.8409),
         CountryProfile("dz", "阿尔及利亚", "603", "60301", "Mobilis", "Africa/Algiers", "ar-DZ", listOf("05", "06"), 9, "阿尔及尔", 36.7729, 3.0588),
-        CountryProfile("tn", "突尼斯", "605", "60502", "Ooredoo", "Africa/Tunis", "ar-TN", listOf("2", "5", "9"), 8, "突尼斯", 36.8002, 10.1858),
+        CountryProfile("tn", "突尼斯", "605", "60503", "Ooredoo TN", "Africa/Tunis", "ar-TN", listOf("2", "5", "9"), 8, "突尼斯", 36.8002, 10.1858),
         CountryProfile("ng", "尼日利亚", "621", "62130", "MTN", "Africa/Lagos", "en-NG", listOf("08"), 10, "阿布贾", 9.0643, 7.4893),
         CountryProfile("ke", "肯尼亚", "639", "63902", "Safaricom", "Africa/Nairobi", "en-KE", listOf("07"), 9, "内罗毕", -1.289, 36.8173),
         CountryProfile("za", "南非", "655", "65501", "Vodacom", "Africa/Johannesburg", "en-ZA", listOf("07", "08"), 9, "比勒陀利亚", -25.7459, 28.1879),
@@ -278,6 +303,140 @@ object Presets {
         CountryProfile("pg", "巴布亚新几内亚", "537", "53701", "Digicel", "Pacific/Port_Moresby", "en-PG", listOf("7"), 8, "莫尔兹比港", -9.4743, 147.16)
     )
 
+    /** International calling codes (used for ICCID and phone numbers). */
+    val callingCodes: Map<String, String> = mapOf(
+        "cn" to "86",
+        "hk" to "852",
+        "mo" to "853",
+        "tw" to "886",
+        "sg" to "65",
+        "jp" to "81",
+        "kr" to "82",
+        "my" to "60",
+        "th" to "66",
+        "vn" to "84",
+        "ph" to "63",
+        "id" to "62",
+        "in" to "91",
+        "pk" to "92",
+        "bd" to "880",
+        "lk" to "94",
+        "np" to "977",
+        "mm" to "95",
+        "kh" to "855",
+        "la" to "856",
+        "mn" to "976",
+        "kz" to "7",
+        "uz" to "998",
+        "af" to "93",
+        "ge" to "995",
+        "am" to "374",
+        "az" to "994",
+        "ae" to "971",
+        "sa" to "966",
+        "qa" to "974",
+        "kw" to "965",
+        "bh" to "973",
+        "om" to "968",
+        "jo" to "962",
+        "lb" to "961",
+        "il" to "972",
+        "tr" to "90",
+        "ir" to "98",
+        "iq" to "964",
+        "cy" to "357",
+        "eg" to "20",
+        "ma" to "212",
+        "dz" to "213",
+        "tn" to "216",
+        "ng" to "234",
+        "ke" to "254",
+        "za" to "27",
+        "gh" to "233",
+        "tz" to "255",
+        "ug" to "256",
+        "et" to "251",
+        "sn" to "221",
+        "us" to "1",
+        "ca" to "1",
+        "mx" to "52",
+        "br" to "55",
+        "ar" to "54",
+        "cl" to "56",
+        "co" to "57",
+        "pe" to "51",
+        "ve" to "58",
+        "ec" to "593",
+        "uy" to "598",
+        "py" to "595",
+        "bo" to "591",
+        "gb" to "44",
+        "ie" to "353",
+        "fr" to "33",
+        "de" to "49",
+        "it" to "39",
+        "es" to "34",
+        "pt" to "351",
+        "nl" to "31",
+        "be" to "32",
+        "ch" to "41",
+        "at" to "43",
+        "se" to "46",
+        "no" to "47",
+        "dk" to "45",
+        "fi" to "358",
+        "pl" to "48",
+        "cz" to "420",
+        "sk" to "421",
+        "hu" to "36",
+        "ro" to "40",
+        "bg" to "359",
+        "gr" to "30",
+        "hr" to "385",
+        "rs" to "381",
+        "ua" to "380",
+        "ru" to "7",
+        "by" to "375",
+        "lt" to "370",
+        "lv" to "371",
+        "ee" to "372",
+        "si" to "386",
+        "is" to "354",
+        "lu" to "352",
+        "mt" to "356",
+        "au" to "61",
+        "nz" to "64",
+        "fj" to "679",
+        "pg" to "675"
+    )
+
+    /** More operators for countries with several big carriers: iso -> [(MCC+MNC, name)]. */
+    val extraOperators: Map<String, List<Pair<String, String>>> = mapOf(
+        "cn" to listOf("46000" to "China Mobile", "46001" to "China Unicom", "46011" to "China Telecom"),
+        "dz" to listOf("60301" to "Mobilis", "60302" to "Djezzy", "60303" to "Ooredoo DZ"),
+        "tn" to listOf("60503" to "Ooredoo TN", "60502" to "Tunisie Telecom", "60501" to "Orange TN"),
+        "ma" to listOf("60401" to "IAM", "60400" to "Orange MA", "60402" to "inwi"),
+        "eg" to listOf("60201" to "Vodafone Egypt", "60202" to "Orange EG", "60203" to "Etisalat EG", "60204" to "WE"),
+        "sa" to listOf("42001" to "STC", "42003" to "Mobily", "42004" to "Zain SA"),
+        "ae" to listOf("42402" to "Etisalat", "42403" to "du"),
+        "fr" to listOf("20801" to "Orange F", "20810" to "SFR", "20820" to "Bouygues", "20815" to "Free"),
+        "gb" to listOf("23415" to "Vodafone UK", "23410" to "O2 UK", "23430" to "EE", "23420" to "Three"),
+        "de" to listOf("26201" to "Telekom", "26202" to "Vodafone DE", "26203" to "O2 DE"),
+        "es" to listOf("21407" to "Movistar", "21401" to "Vodafone ES", "21403" to "Orange ES"),
+        "it" to listOf("22210" to "TIM", "22201" to "Vodafone IT", "22288" to "WINDTRE"),
+        "us" to listOf("310260" to "T-Mobile", "310410" to "AT&T", "311480" to "Verizon"),
+        "ca" to listOf("302220" to "Telus", "302720" to "Rogers", "302610" to "Bell"),
+        "tr" to listOf("28601" to "Turkcell", "28602" to "Vodafone TR", "28603" to "Turk Telekom"),
+        "jp" to listOf("44010" to "NTT DOCOMO", "44020" to "SoftBank", "44051" to "au"),
+        "kr" to listOf("45005" to "SK Telecom", "45008" to "KT", "45006" to "LG U+"),
+        "in" to listOf("40445" to "Airtel", "405857" to "Jio", "40420" to "Vi"),
+        "ru" to listOf("25001" to "MTS", "25002" to "MegaFon", "25099" to "Beeline"),
+        "hk" to listOf("45400" to "CSL", "45403" to "3 HK", "45412" to "CMHK"),
+        "tw" to listOf("46692" to "Chunghwa Telecom", "46697" to "Taiwan Mobile", "46601" to "FarEasTone"),
+        "ng" to listOf("62130" to "MTN", "62120" to "Airtel NG", "62150" to "Glo"),
+        "br" to listOf("72402" to "TIM", "72405" to "Claro BR", "72406" to "Vivo")
+    )
+
     /** 按语言地区标签找国家档案（用于自动匹配时区） */
     fun byLocale(tag: String): CountryProfile? =
         countries.firstOrNull { it.locale.equals(tag.trim(), ignoreCase = true) }
@@ -319,11 +478,20 @@ object Rand {
         return body + check
     }
 
-    fun imei(): String = luhnComplete("86" + digits(6) + digits(6))
+    /** IMEI on a random real TAC prefix "86" (Chinese allocations), or on a given 8-digit TAC. */
+    fun imei(tac: String? = null): String {
+        val t = if (tac != null && tac.length == 8 && tac.all { it.isDigit() }) tac else "86" + digits(6)
+        return luhnComplete(t + digits(6))
+    }
 
-    fun iccid(): String = luhnComplete("8986" + digits(15))
+    /** ICCID = 89 + country calling code + issuer/account digits, 19 digits incl. Luhn check digit. */
+    fun iccid(callingCode: String = "86", mnc: String = ""): String {
+        val head = "89" + callingCode + mnc.takeLast(2).padStart(2, '0')
+        return luhnComplete(head + digits((18 - head.length).coerceAtLeast(4)))
+    }
 
-    fun imsi(mcc: String): String = mcc + digits(12)
+    /** IMSI = the full MCC+MNC of the operator + MSIN, 15 digits total. */
+    fun imsi(simOperator: String): String = simOperator + digits((15 - simOperator.length).coerceAtLeast(9))
 
     fun meid(): String = "A00000" + hex(8).uppercase()
 
@@ -335,5 +503,14 @@ object Rand {
 
     fun androidId(): String = hex(16)
 
-    fun phone(c: CountryProfile): String = pick(c.phonePrefixes) + digits(c.phoneLength).take(c.phoneLength)
+    /** E.164 phone number: +callingCode + national number (prefix's leading 0 dropped). */
+    fun phone(c: CountryProfile): String {
+        val prefix = pick(c.phonePrefixes)
+        val national = (prefix + digits(c.phoneLength)).take(c.phoneLength).trimStart('0')
+        return "+" + c.callingCode + national
+    }
+
+    fun intIn(from: Int, to: Int): Int = from + rnd.nextInt(to - from + 1)
+
+    fun longIn(from: Long, to: Long): Long = from + (rnd.nextDouble() * (to - from)).toLong()
 }

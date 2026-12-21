@@ -46,6 +46,96 @@ class HookEngine(
         }
     }
 
+    // ------------------------------------------------------------------ per-SIM values
+
+    private val slot2Keys = mapOf(
+        "sim_operator" to "sim2_operator",
+        "sim_operator_name" to "sim2_operator_name",
+        "sim_country" to "sim2_country",
+        "subscriber_id" to "subscriber_id2",
+        "sim_serial" to "sim_serial2",
+        "phone_number" to "phone_number2"
+    )
+
+    /** Value of a SIM field for a slot (0-based); slot 2 falls back to SIM 1 so a real SIM never leaks. */
+    private fun sim(slot: Int, key: String): String? {
+        if (slot >= 1) {
+            val k2 = slot2Keys[key]
+            val v2 = if (k2 != null) fields[k2] else null
+            if (!v2.isNullOrEmpty()) return v2
+        }
+        return fields[key]
+    }
+
+    private fun hasAnySim(key: String): Boolean = fields[key] != null || slot2Keys[key]?.let { fields[it] } != null
+
+    /** subId -> slot index (0-based), 0 when unknown. */
+    private fun slotOfSub(subId: Int): Int = try {
+        val m = Class.forName("android.telephony.SubscriptionManager").getMethod("getSlotIndex", Int::class.javaPrimitiveType)
+        (m.invoke(null, subId) as? Int)?.takeIf { it >= 0 } ?: 0
+    } catch (_: Throwable) {
+        0
+    }
+
+    /** Slot of a TelephonyManager instance (created with createForSubscriptionId or default). */
+    private fun slotOfTm(tm: Any?): Int {
+        if (tm == null) return 0
+        return try {
+            val m = tm.javaClass.getMethod("getSlotIndex")
+            (m.invoke(tm) as? Int)?.takeIf { it >= 0 } ?: 0
+        } catch (_: Throwable) {
+            try {
+                val f = findField(tm.javaClass, "mSubId")
+                slotOfSub(f?.getInt(tm) ?: -1)
+            } catch (_: Throwable) {
+                0
+            }
+        }
+    }
+
+    private fun findField(cls: Class<*>, name: String): java.lang.reflect.Field? {
+        var c: Class<*>? = cls
+        while (c != null && c != Any::class.java) {
+            try {
+                return c.getDeclaredField(name).apply { isAccessible = true }
+            } catch (_: NoSuchFieldException) {
+            }
+            c = c.superclass
+        }
+        return null
+    }
+
+    private fun setFieldIfPresent(obj: Any, name: String, value: Any?): Any? {
+        val f = findField(obj.javaClass, name) ?: return NO_FIELD
+        return try {
+            val old = f.get(obj)
+            when {
+                f.type == Int::class.javaPrimitiveType -> f.setInt(obj, (value as? Number)?.toInt() ?: (value as? String)?.toIntOrNull() ?: return NO_FIELD)
+                f.type == Long::class.javaPrimitiveType -> f.setLong(obj, (value as? Number)?.toLong() ?: (value as? String)?.toLongOrNull() ?: return NO_FIELD)
+                f.type == String::class.java -> f.set(obj, value?.toString())
+                CharSequence::class.java.isAssignableFrom(f.type) -> f.set(obj, value?.toString())
+                else -> return NO_FIELD
+            }
+            old
+        } catch (_: Throwable) {
+            NO_FIELD
+        }
+    }
+
+    private fun restoreField(obj: Any, name: String, old: Any?) {
+        if (old === NO_FIELD) return
+        val f = findField(obj.javaClass, name) ?: return
+        try {
+            f.set(obj, old)
+        } catch (_: Throwable) {
+        }
+    }
+
+    companion object {
+        private val NO_FIELD = Any()
+    }
+
+    /** Hooks for an ordinary app process (and, in system-wide mode, Settings / System UI / dialer). */
     fun install() {
         hookBuildFields()
         hookSystemProperties()
@@ -59,6 +149,10 @@ class HookEngine(
         hookLocation()
         hookTimeZone()
         hookLocale()
+        hookCells()
+        hookDeviceName()
+        hookUserAgent()
+        hookCarrierBroadcast()
     }
 
     // ------------------------------------------------------------------ Hook 工具
@@ -261,8 +355,8 @@ class HookEngine(
 
         val slotHooker = object : XposedInterface.Hooker {
             override fun intercept(chain: XposedInterface.Chain): Any? {
-                val slot = chain.args.firstOrNull() as? Int
-                val v = if (slot != null && slot >= 1 && imei2 != null) imei2 else imei
+                val slot = (chain.args.firstOrNull() as? Int) ?: slotOfTm(chain.thisObject)
+                val v = if (slot >= 1 && imei2 != null) imei2 else imei
                 return v ?: chain.proceed()
             }
         }
@@ -275,26 +369,35 @@ class HookEngine(
         }
 
         val simple = mapOf(
-            "getSubscriberId" to fields["subscriber_id"],
-            "getSimSerialNumber" to fields["sim_serial"],
-            "getSimOperator" to fields["sim_operator"],
-            "getSimOperatorName" to fields["sim_operator_name"],
-            "getNetworkOperator" to fields["sim_operator"],
-            "getNetworkOperatorName" to fields["sim_operator_name"],
-            "getSimCountryIso" to fields["sim_country"],
-            "getNetworkCountryIso" to fields["sim_country"],
-            "getLine1Number" to fields["phone_number"],
-            "getMsisdn" to fields["phone_number"]
+            "getSubscriberId" to "subscriber_id",
+            "getSimSerialNumber" to "sim_serial",
+            "getSimOperator" to "sim_operator",
+            "getSimOperatorName" to "sim_operator_name",
+            "getNetworkOperator" to "sim_operator",
+            "getNetworkOperatorName" to "sim_operator_name",
+            "getSimCountryIso" to "sim_country",
+            "getNetworkCountryIso" to "sim_country",
+            "getLine1Number" to "phone_number",
+            "getMsisdn" to "phone_number",
+            "getSimCarrierIdName" to "sim_operator_name",
+            "getSimSpecificCarrierIdName" to "sim_operator_name"
         )
-        for ((method, value) in simple) {
-            if (value == null) continue
-            hookAllByName(TelephonyManager::class.java, method, fixedHooker(value))
-        }
-
-        // 运营商 ID 名称（Android 10+ 常用）
-        fields["sim_operator_name"]?.let { name ->
-            hookAllByName(TelephonyManager::class.java, "getSimCarrierIdName", fixedHooker(name))
-            hookAllByName(TelephonyManager::class.java, "getSimSpecificCarrierIdName", fixedHooker(name))
+        for ((method, key) in simple) {
+            if (!hasAnySim(key)) continue
+            hookAllByName(TelephonyManager::class.java, method, object : XposedInterface.Hooker {
+                override fun intercept(chain: XposedInterface.Chain): Any? {
+                    // Hidden overloads take a subId (or slot for *CountryIso(int)) as the first int argument
+                    val argInt = chain.args.firstOrNull() as? Int
+                    val slot = when {
+                        argInt == null -> slotOfTm(chain.thisObject)
+                        method.endsWith("CountryIso") -> argInt.coerceAtLeast(0)
+                        else -> slotOfSub(argInt)
+                    }
+                    var v = sim(slot, key) ?: return chain.proceed()
+                    if (key == "sim_country") v = v.lowercase()
+                    return v
+                }
+            })
         }
     }
 
@@ -312,38 +415,41 @@ class HookEngine(
         val code = fields["sim_operator"]
         val country = fields["sim_country"]
 
+        fun subSlot(chain: XposedInterface.Chain): Int = try {
+            (chain.thisObject as? SubscriptionInfo)?.simSlotIndex?.takeIf { it >= 0 } ?: 0
+        } catch (_: Throwable) {
+            0
+        }
+        fun slotHooker(key: String, transform: (String) -> Any = { it }) = object : XposedInterface.Hooker {
+            override fun intercept(chain: XposedInterface.Chain): Any? {
+                val v = sim(subSlot(chain), key) ?: return chain.proceed()
+                return try { transform(v) } catch (_: Throwable) { chain.proceed() }
+            }
+        }
         try {
-            if (name != null) {
-                hookAllByName(SubscriptionInfo::class.java, "getCarrierName", fixedHooker(name))
-                hookAllByName(SubscriptionInfo::class.java, "getDisplayName", fixedHooker(name))
+            if (hasAnySim("sim_serial")) hookAllByName(SubscriptionInfo::class.java, "getIccId", slotHooker("sim_serial"))
+            if (hasAnySim("phone_number")) hookAllByName(SubscriptionInfo::class.java, "getNumber", slotHooker("phone_number"))
+        } catch (t: Throwable) {
+            warn("hook SubscriptionInfo iccid/number failed", t)
+        }
+        try {
+            if (hasAnySim("sim_operator_name")) {
+                hookAllByName(SubscriptionInfo::class.java, "getCarrierName", slotHooker("sim_operator_name"))
+                hookAllByName(SubscriptionInfo::class.java, "getDisplayName", slotHooker("sim_operator_name"))
             }
-            if (country != null) {
-                hookAllByName(SubscriptionInfo::class.java, "getIsoCountryCode", fixedHooker(country.lowercase()))
-                // Device Info 等 APP 实际读取的是隐藏/旧接口 getCountryIso() 来决定国旗
-                hookAllByName(SubscriptionInfo::class.java, "getCountryIso", fixedHooker(country.lowercase()))
+            if (hasAnySim("sim_country")) {
+                hookAllByName(SubscriptionInfo::class.java, "getIsoCountryCode", slotHooker("sim_country") { it.lowercase() })
+                hookAllByName(SubscriptionInfo::class.java, "getCountryIso", slotHooker("sim_country") { it.lowercase() })
             }
-            if (code != null) {
-                val mcc = code.take(3).toIntOrNull()
-                val mnc = code.drop(3).toIntOrNull()
-                if (mcc != null) {
-                    val intHooker = object : XposedInterface.Hooker {
-                        override fun intercept(chain: XposedInterface.Chain): Any = mcc
-                    }
-                    hookAllByName(SubscriptionInfo::class.java, "getMcc", intHooker)
-                    hookAllByName(SubscriptionInfo::class.java, "getMccString", fixedHooker(code.take(3)))
-                }
-                if (mnc != null) {
-                    val intHooker = object : XposedInterface.Hooker {
-                        override fun intercept(chain: XposedInterface.Chain): Any = mnc
-                    }
-                    hookAllByName(SubscriptionInfo::class.java, "getMnc", intHooker)
-                    hookAllByName(SubscriptionInfo::class.java, "getMncString", fixedHooker(code.drop(3)))
-                }
+            if (hasAnySim("sim_operator")) {
+                hookAllByName(SubscriptionInfo::class.java, "getMcc", slotHooker("sim_operator") { it.take(3).toInt() })
+                hookAllByName(SubscriptionInfo::class.java, "getMccString", slotHooker("sim_operator") { it.take(3) })
+                hookAllByName(SubscriptionInfo::class.java, "getMnc", slotHooker("sim_operator") { it.drop(3).toInt() })
+                hookAllByName(SubscriptionInfo::class.java, "getMncString", slotHooker("sim_operator") { it.drop(3) })
             }
         } catch (t: Throwable) {
             warn("hook SubscriptionInfo failed", t)
         }
-
         try {
             if (name != null) {
                 hookAllByName(ServiceState::class.java, "getOperatorAlphaLong", fixedHooker(name))
@@ -550,6 +656,417 @@ class HookEngine(
             hookAllByName(Locale::class.java, "getDefault", hooker)
         } catch (t: Throwable) {
             warn("Locale.getDefault", t)
+        }
+    }
+
+    // ------------------------------------------------------------------ cell towers
+
+    private val mutatedCells = java.util.Collections.synchronizedMap(java.util.WeakHashMap<Any, Boolean>())
+
+    private fun cellBase(): IntArray? {
+        val tac = fields["cell_tac"]?.toIntOrNull()
+        val ci = fields["cell_ci"]?.toLongOrNull()
+        val pci = fields["cell_pci"]?.toIntOrNull()
+        if (tac == null && ci == null && pci == null && fields["sim_operator"] == null) return null
+        return intArrayOf(tac ?: -1, (ci ?: -1L).toInt(), pci ?: -1, fields["cell_earfcn"]?.toIntOrNull() ?: -1)
+    }
+
+    /**
+     * Rewrite a CellIdentity in place so it belongs to the fake carrier. [index] spreads neighbours
+     * over nearby cell ids / PCIs. Returns a restore action, or null when nothing changed.
+     */
+    private fun mutateIdentity(id: Any?, index: Int, keepForRestore: Boolean): (() -> Unit)? {
+        if (id == null) return null
+        val base = cellBase() ?: return null
+        val code = fields["sim_operator"]
+        val name = fields["sim_operator_name"]
+        val olds = ArrayList<Pair<String, Any?>>()
+        fun put(f: String, v: Any?) {
+            if (v == null) return
+            val old = setFieldIfPresent(id, f, v)
+            if (old !== NO_FIELD) olds.add(f to old)
+        }
+        val cls = id.javaClass.simpleName
+        val hasMcc = try { findField(id.javaClass, "mMccStr")?.get(id) != null } catch (_: Throwable) { false }
+        if (code != null && code.length >= 5 && (hasMcc || index == 0)) {
+            put("mMccStr", code.take(3))
+            put("mMncStr", code.drop(3))
+        }
+        if (name != null) {
+            val hasAlpha = try { findField(id.javaClass, "mAlphaLong")?.get(id) != null } catch (_: Throwable) { false }
+            if (hasAlpha || index == 0) {
+                put("mAlphaLong", name)
+                put("mAlphaShort", name)
+            }
+        }
+        val tac = base[0]
+        val ci = base[1]
+        val pci = base[2]
+        val chan = base[3]
+        when {
+            cls.contains("Lte") -> {
+                if (tac >= 0) put("mTac", tac)
+                if (ci >= 0) put("mCi", (ci + index * 3) and 0x0FFFFFFF)
+                if (pci >= 0) put("mPci", (pci + index * 37) % 504)
+                if (chan >= 0 && index == 0) put("mEarfcn", chan)
+            }
+            cls.contains("Nr") -> {
+                if (tac >= 0) put("mTac", tac)
+                if (ci >= 0) put("mNci", (ci.toLong() shl 8) + index * 3L)
+                if (pci >= 0) put("mPci", (pci + index * 37) % 1008)
+            }
+            cls.contains("Wcdma") || cls.contains("Gsm") || cls.contains("Tdscdma") -> {
+                if (tac >= 0) put("mLac", tac)
+                if (ci >= 0) put("mCid", (ci + index * 3) and 0xFFFF)
+            }
+        }
+        if (olds.isEmpty()) return null
+        try {
+            id.javaClass.getMethod("updateGlobalCellId").invoke(id)
+        } catch (_: Throwable) {
+            try {
+                var c: Class<*>? = id.javaClass
+                while (c != null) {
+                    val m = c.declaredMethods.firstOrNull { it.name == "updateGlobalCellId" }
+                    if (m != null) { m.isAccessible = true; m.invoke(id); break }
+                    c = c.superclass
+                }
+            } catch (_: Throwable) {
+            }
+        }
+        if (!keepForRestore) return {}
+        return {
+            for ((f, v) in olds) restoreField(id, f, v)
+        }
+    }
+
+    private fun identityOf(cellInfo: Any?): Any? = try {
+        cellInfo?.javaClass?.getMethod("getCellIdentity")?.invoke(cellInfo)
+    } catch (_: Throwable) {
+        null
+    }
+
+    /** App side: rewrite the towers an app gets from getAllCellInfo / getCellLocation. */
+    private fun hookCells() {
+        if (cellBase() == null) return
+        val listHooker = object : XposedInterface.Hooker {
+            override fun intercept(chain: XposedInterface.Chain): Any? {
+                val res = chain.proceed()
+                try {
+                    val list = res as? List<*> ?: return res
+                    list.forEachIndexed { i, info ->
+                        val id = identityOf(info) ?: return@forEachIndexed
+                        if (mutatedCells.put(id, true) == null) mutateIdentity(id, i, false)
+                    }
+                } catch (_: Throwable) {
+                }
+                return res
+            }
+        }
+        hookAllByName(TelephonyManager::class.java, "getAllCellInfo", listHooker)
+        // Callback API (requestCellInfoUpdate): rewrite the list handed to the app's callback
+        try {
+            val cbCls = Class.forName("android.telephony.TelephonyManager\$CellInfoCallback")
+            hookAllByName(cbCls, "onCellInfo", object : XposedInterface.Hooker {
+                override fun intercept(chain: XposedInterface.Chain): Any? {
+                    try {
+                        (chain.args.firstOrNull() as? List<*>)?.forEachIndexed { i, info ->
+                            val id = identityOf(info) ?: return@forEachIndexed
+                            if (mutatedCells.put(id, true) == null) mutateIdentity(id, i, false)
+                        }
+                    } catch (_: Throwable) {
+                    }
+                    return chain.proceed()
+                }
+            })
+        } catch (_: Throwable) {
+        }
+    }
+
+    // ------------------------------------------------------------------ device name
+
+    private fun hookDeviceName() {
+        val name = fields["device_name"] ?: return
+        val keys = setOf("device_name", "bluetooth_name")
+        val hooker = object : XposedInterface.Hooker {
+            override fun intercept(chain: XposedInterface.Chain): Any? {
+                val k = chain.args.getOrNull(1) as? String
+                return if (k != null && k in keys) name else chain.proceed()
+            }
+        }
+        try {
+            hookAllByName(Settings.Global::class.java, "getString", hooker)
+            hookAllByName(Settings.Global::class.java, "getStringForUser", hooker)
+            hookAllByName(Settings.Secure::class.java, "getStringForUser", object : XposedInterface.Hooker {
+                override fun intercept(chain: XposedInterface.Chain): Any? {
+                    val k = chain.args.getOrNull(1) as? String
+                    return when (k) {
+                        "bluetooth_name" -> name
+                        Settings.Secure.ANDROID_ID -> fields["android_id"] ?: chain.proceed()
+                        else -> chain.proceed()
+                    }
+                }
+            })
+            hookAllByName(BluetoothAdapter::class.java, "getName", fixedHooker(name))
+        } catch (t: Throwable) {
+            warn("hook device name failed", t)
+        }
+    }
+
+    // ------------------------------------------------------------------ browser User-Agent
+
+    private fun hookUserAgent() {
+        val explicit = fields["user_agent"]
+        val model = fields["model"]
+        if (explicit == null && model == null) return
+        val release = fields["fingerprint"]?.let { Gen.releaseOf(it) }
+        fun ua(real: String?): String = explicit ?: Gen.patchUserAgent(real ?: "", release, model)
+        try {
+            val ws = Class.forName("android.webkit.WebSettings")
+            hookAllByName(ws, "getDefaultUserAgent", object : XposedInterface.Hooker {
+                override fun intercept(chain: XposedInterface.Chain): Any? = ua(chain.proceed() as? String)
+            })
+        } catch (t: Throwable) {
+            warn("hook WebSettings.getDefaultUserAgent failed", t)
+        }
+        try {
+            val wv = Class.forName("android.webkit.WebView")
+            hookOne(wv.getDeclaredMethod("getSettings"), object : XposedInterface.Hooker {
+                override fun intercept(chain: XposedInterface.Chain): Any? {
+                    val st = chain.proceed()
+                    try {
+                        val cur = st?.javaClass?.getMethod("getUserAgentString")?.invoke(st) as? String
+                        if (cur != null && !cur.contains(explicit ?: "\u0000") && (explicit != null || cur.contains("; wv)") || cur.contains("Build/"))) {
+                            val fake = ua(cur)
+                            if (fake != cur) st.javaClass.getMethod("setUserAgentString", String::class.java).invoke(st, fake)
+                        }
+                    } catch (_: Throwable) {
+                    }
+                    return st
+                }
+            })
+        } catch (t: Throwable) {
+            warn("hook WebView.getSettings failed", t)
+        }
+        try {
+            hookOne(System::class.java.getDeclaredMethod("getProperty", String::class.java), object : XposedInterface.Hooker {
+                override fun intercept(chain: XposedInterface.Chain): Any? {
+                    val res = chain.proceed()
+                    if (chain.args.firstOrNull() != "http.agent") return res
+                    val real = res as? String ?: return res
+                    return if (explicit != null) explicit else Gen.patchUserAgent(real.replace("(Linux; U; ", "(Linux; "), release, model)
+                }
+            })
+        } catch (t: Throwable) {
+            warn("hook http.agent failed", t)
+        }
+    }
+
+    // ------------------------------------------------------------------ status-bar carrier text (SPN / PLMN broadcast)
+
+    private fun hookCarrierBroadcast() {
+        if (!hasAnySim("sim_operator_name")) return
+        val action = "android.telephony.action.SERVICE_PROVIDERS_UPDATED"
+        val keys = setOf("plmn", "spn", "android.telephony.extra.PLMN", "android.telephony.extra.SPN", "android.telephony.extra.DATA_SPN")
+        try {
+            hookOne(android.content.Intent::class.java.getDeclaredMethod("getStringExtra", String::class.java), object : XposedInterface.Hooker {
+                override fun intercept(chain: XposedInterface.Chain): Any? {
+                    val res = chain.proceed()
+                    val key = chain.args.firstOrNull() as? String ?: return res
+                    if (key !in keys || res == null) return res
+                    val intent = chain.thisObject as? android.content.Intent ?: return res
+                    if (intent.action != action) return res
+                    val slot = try { intent.getIntExtra("android.telephony.extra.SLOT_INDEX", intent.getIntExtra("slot", 0)) } catch (_: Throwable) { 0 }
+                    return sim(slot, "sim_operator_name") ?: res
+                }
+            })
+        } catch (t: Throwable) {
+            warn("hook carrier broadcast failed", t)
+        }
+    }
+
+    // ================================================================== system-wide: phone process
+
+    /**
+     * Runs inside com.android.phone. Answers every app's binder calls with the fake values,
+     * so apps that are NOT in the LSPosed scope (and *#06#) see them too. Internal telephony objects
+     * are only changed while they are written to a Parcel, then restored, so the phone keeps working.
+     */
+    fun installPhoneServer() {
+        val imei = fields["imei"]
+        val imei2 = fields["imei2"]
+        fun imeiFor(slot: Int): String? = if (slot >= 1 && imei2 != null) imei2 else imei
+
+        fun hookServer(clsName: String, method: String, value: (args: List<Any?>) -> String?) {
+            try {
+                val cls = Class.forName(clsName, false, classLoader)
+                hookAllByName(cls, method, object : XposedInterface.Hooker {
+                    override fun intercept(chain: XposedInterface.Chain): Any? {
+                        val v = try { value(chain.args) } catch (_: Throwable) { null }
+                        return v ?: chain.proceed()
+                    }
+                })
+            } catch (t: Throwable) {
+                warn("server hook $clsName.$method unavailable", t)
+            }
+        }
+        fun intArg(a: List<Any?>): Int? = a.firstOrNull() as? Int
+
+        val pim = "com.android.phone.PhoneInterfaceManager"
+        val psi = "com.android.internal.telephony.PhoneSubInfoController"
+        if (imei != null || imei2 != null) {
+            hookServer(pim, "getImeiForSlot") { a -> imeiFor(intArg(a) ?: 0) }
+            hookServer(pim, "getDeviceIdWithFeature") { _ -> imeiFor(0) }
+            hookServer(pim, "getTypeAllocationCodeForSlot") { a -> imeiFor(intArg(a) ?: 0)?.take(8) }
+            hookServer(psi, "getDeviceIdForPhone") { a -> imeiFor(intArg(a) ?: 0) }
+            hookServer(psi, "getImeiForSubscriber") { a -> imeiFor(slotOfSub(intArg(a) ?: -1)) }
+            hookServer(psi, "getDeviceId") { _ -> imeiFor(0) }
+        }
+        fields["meid"]?.let { meid ->
+            hookServer(pim, "getMeidForSlot") { _ -> meid }
+        }
+        hookServer(psi, "getSubscriberIdForSubscriber") { a -> sim(slotOfSub(intArg(a) ?: -1), "subscriber_id") }
+        hookServer(psi, "getSubscriberIdWithFeature") { _ -> sim(0, "subscriber_id") }
+        hookServer(psi, "getIccSerialForSubscriber") { a -> sim(slotOfSub(intArg(a) ?: -1), "sim_serial") }
+        hookServer(psi, "getLine1NumberForSubscriber") { a -> sim(slotOfSub(intArg(a) ?: -1), "phone_number") }
+        hookServer(psi, "getMsisdnForSubscriber") { a -> sim(slotOfSub(intArg(a) ?: -1), "phone_number") }
+        hookServer(pim, "getNetworkCountryIsoForPhone") { a -> sim(intArg(a) ?: 0, "sim_country")?.lowercase() }
+
+        // SubscriptionInfo leaving the phone process (status bar, Settings, every app)
+        try {
+            hookOne(SubscriptionInfo::class.java.getDeclaredMethod("writeToParcel", android.os.Parcel::class.java, Int::class.javaPrimitiveType), object : XposedInterface.Hooker {
+                override fun intercept(chain: XposedInterface.Chain): Any? {
+                    val si = chain.thisObject as? SubscriptionInfo ?: return chain.proceed()
+                    val slot = try { si.simSlotIndex.coerceAtLeast(0) } catch (_: Throwable) { 0 }
+                    val saved = ArrayList<Pair<String, Any?>>()
+                    fun put(f: String, v: Any?) {
+                        if (v == null) return
+                        val old = setFieldIfPresent(si, f, v)
+                        if (old !== NO_FIELD) saved.add(f to old)
+                    }
+                    val op = sim(slot, "sim_operator")
+                    put("mCarrierName", sim(slot, "sim_operator_name"))
+                    put("mDisplayName", sim(slot, "sim_operator_name"))
+                    put("mIccId", sim(slot, "sim_serial"))
+                    put("mNumber", sim(slot, "phone_number"))
+                    put("mCountryIso", sim(slot, "sim_country")?.lowercase())
+                    if (op != null && op.length >= 5) {
+                        put("mMcc", op.take(3))
+                        put("mMnc", op.drop(3))
+                    }
+                    try {
+                        return chain.proceed()
+                    } finally {
+                        for ((f, v) in saved) restoreField(si, f, v)
+                    }
+                }
+            })
+        } catch (t: Throwable) {
+            warn("hook SubscriptionInfo.writeToParcel failed", t)
+        }
+
+        // ServiceState leaving the phone process: operator name / numeric and the serving cell
+        try {
+            hookOne(ServiceState::class.java.getDeclaredMethod("writeToParcel", android.os.Parcel::class.java, Int::class.javaPrimitiveType), object : XposedInterface.Hooker {
+                override fun intercept(chain: XposedInterface.Chain): Any? {
+                    val ss = chain.thisObject as? ServiceState ?: return chain.proceed()
+                    val restores = ArrayList<() -> Unit>()
+                    try {
+                        val name = fields["sim_operator_name"]
+                        val code = fields["sim_operator"]
+                        if (name != null || code != null) {
+                            val oL = ss.operatorAlphaLong
+                            val oS = ss.operatorAlphaShort
+                            val oN = ss.operatorNumeric
+                            try {
+                                ss.javaClass.getMethod("setOperatorName", String::class.java, String::class.java, String::class.java)
+                                    .invoke(ss, name ?: oL, name ?: oS, code ?: oN)
+                                restores.add {
+                                    try {
+                                        ss.javaClass.getMethod("setOperatorName", String::class.java, String::class.java, String::class.java)
+                                            .invoke(ss, oL, oS, oN)
+                                    } catch (_: Throwable) {
+                                    }
+                                }
+                            } catch (_: Throwable) {
+                            }
+                        }
+                        try {
+                            val nris = ss.javaClass.getMethod("getNetworkRegistrationInfoList").invoke(ss) as? List<*>
+                            nris?.forEach { nri ->
+                                val id = try { nri?.javaClass?.getMethod("getCellIdentity")?.invoke(nri) } catch (_: Throwable) { null }
+                                mutateIdentity(id, 0, true)?.let { restores.add(it) }
+                            }
+                        } catch (_: Throwable) {
+                        }
+                        return chain.proceed()
+                    } finally {
+                        for (r in restores) try { r() } catch (_: Throwable) {}
+                    }
+                }
+            })
+        } catch (t: Throwable) {
+            warn("hook ServiceState.writeToParcel failed", t)
+        }
+
+        // Every CellIdentity leaving the phone process (getAllCellInfo, callbacks, listeners)
+        if (cellBase() != null) {
+            for (n in listOf("CellIdentityLte", "CellIdentityNr", "CellIdentityWcdma", "CellIdentityGsm", "CellIdentityTdscdma")) {
+                try {
+                    val cls = Class.forName("android.telephony.$n")
+                    val m = cls.getDeclaredMethod("writeToParcel", android.os.Parcel::class.java, Int::class.javaPrimitiveType)
+                    hookOne(m, object : XposedInterface.Hooker {
+                        override fun intercept(chain: XposedInterface.Chain): Any? {
+                            val id = chain.thisObject ?: return chain.proceed()
+                            val seed = try { (findField(id.javaClass, if (n.contains("Nr")) "mNci" else if (n.contains("Lte")) "mCi" else "mCid")?.get(id) as? Number)?.toLong() ?: 0L } catch (_: Throwable) { 0L }
+                            val index = (Math.floorMod(seed, 8L)).toInt()
+                            val restore = mutateIdentity(id, index, true)
+                            try {
+                                return chain.proceed()
+                            } finally {
+                                restore?.invoke()
+                            }
+                        }
+                    })
+                } catch (t: Throwable) {
+                    warn("hook $n.writeToParcel failed", t)
+                }
+            }
+        }
+        log("phone-server hooks installed")
+    }
+
+    // ================================================================== system-wide: system_server
+
+    /**
+     * Runs inside system_server. Every Location handed to any app (including Google Play services'
+     * fused location) carries the fake coordinates, with a few metres of natural drift.
+     */
+    fun installSystemServer() {
+        val lat = fields["gps_lat"]?.trim()?.toDoubleOrNull() ?: return
+        val lon = fields["gps_lon"]?.trim()?.toDoubleOrNull() ?: return
+        if (lat !in -90.0..90.0 || lon !in -180.0..180.0) return
+        val rnd = java.util.Random()
+        try {
+            hookOne(Location::class.java.getDeclaredMethod("writeToParcel", android.os.Parcel::class.java, Int::class.javaPrimitiveType), object : XposedInterface.Hooker {
+                override fun intercept(chain: XposedInterface.Chain): Any? {
+                    val loc = chain.thisObject as? Location ?: return chain.proceed()
+                    val oLat = loc.latitude
+                    val oLon = loc.longitude
+                    try {
+                        // ~±3 m drift so the fix looks alive
+                        loc.latitude = lat + (rnd.nextGaussian() * 0.00002)
+                        loc.longitude = lon + (rnd.nextGaussian() * 0.00002)
+                        return chain.proceed()
+                    } finally {
+                        loc.latitude = oLat
+                        loc.longitude = oLon
+                    }
+                }
+            })
+            log("system_server location hook installed")
+        } catch (t: Throwable) {
+            warn("hook Location.writeToParcel failed", t)
         }
     }
 }
