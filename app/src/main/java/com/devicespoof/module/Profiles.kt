@@ -122,7 +122,7 @@ object Profiles {
         require(safe(pkg, from, to))
         return """
 P='$pkg'; S='$SANDBOX/$pkg'; FROM='$from'; TO='$to'
-D='/data/user/0/'"${'$'}P"; E='/data/user_de/0/'"${'$'}P"; X='/data/media/0/Android/data/'"${'$'}P"
+D='/data/user/0/'"${'$'}P"; E='/data/user_de/0/'"${'$'}P"; X='/data/media/0/Android/data/'"${'$'}P"; O='/data/media/0/Android/obb/'"${'$'}P"; MD='/data/media/0/Android/media/'"${'$'}P"
 [ -d "${'$'}D" ] || { echo "MIRAGE_ERR app data missing"; exit 1; }
 U=${'$'}(stat -c %u "${'$'}D"); G=${'$'}(stat -c %g "${'$'}D"); M=${'$'}(stat -c %a "${'$'}D"); C=${'$'}(stat -c %C "${'$'}D")
 if [ -d "${'$'}E" ]; then EU=${'$'}(stat -c %u "${'$'}E"); EG=${'$'}(stat -c %g "${'$'}E"); EM=${'$'}(stat -c %a "${'$'}E"); EC=${'$'}(stat -c %C "${'$'}E"); else EU=${'$'}U; EG=${'$'}G; EM=${'$'}M; EC=${'$'}C; fi
@@ -149,9 +149,17 @@ fix() {
 swap data "${'$'}D" 1 || { echo "MIRAGE_ERR data move failed"; exit 1; }
 swap de "${'$'}E" 1 || { echo "MIRAGE_ERR device storage move failed"; exit 1; }
 swap ext "${'$'}X" 0 || echo "MIRAGE_WARN shared storage not moved"
+swap obb "${'$'}O" 0 || echo "MIRAGE_WARN obb not moved"
+swap media "${'$'}MD" 0 || echo "MIRAGE_WARN media not moved"
+# the incoming profile starts with clean caches (nothing cached from another profile)
+rm -rf "${'$'}D/cache/"* "${'$'}D/code_cache/"* 2>/dev/null
 fix "${'$'}D" "${'$'}U" "${'$'}G" "${'$'}M" "${'$'}C"
 fix "${'$'}E" "${'$'}EU" "${'$'}EG" "${'$'}EM" "${'$'}EC"
 [ -n "${'$'}XU" ] && fix "${'$'}X" "${'$'}XU" "${'$'}XG" 771 "${'$'}XC"
+[ -n "${'$'}XU" ] && fix "${'$'}O" "${'$'}XU" "${'$'}XG" 771 "${'$'}XC"
+[ -n "${'$'}XU" ] && fix "${'$'}MD" "${'$'}XU" "${'$'}XG" 771 "${'$'}XC"
+# verify: the live data dir belongs to the app again
+[ "${'$'}(stat -c %u "${'$'}D")" = "${'$'}U" ] || { echo "MIRAGE_ERR verify failed"; exit 1; }
 echo MIRAGE_OK
 """.trimStart()
     }

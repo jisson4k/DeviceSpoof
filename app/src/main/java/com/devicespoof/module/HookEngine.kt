@@ -193,6 +193,32 @@ class HookEngine(
         }
         inGroup("hw") { hookHardware() }
         if (fields["_profile"] != null) inGroup("ids") { hookKeystore() }
+        inGroup("ids") { hookAdAndDrmIds() }
+    }
+
+    /**
+     * Advertising ID (read through the app's own Play services client) and the Widevine device ID
+     * (MediaDrm "deviceUniqueId") follow the fake Android ID, so each profile has its own.
+     */
+    private fun hookAdAndDrmIds() {
+        val aid = fields["android_id"] ?: return
+        val gaid = java.util.UUID.nameUUIDFromBytes(("gaid:" + aid).toByteArray()).toString()
+        for (cn in listOf("com.google.android.gms.ads.identifier.AdvertisingIdClient\$Info", "com.google.android.ads.identifier.AdvertisingIdClient\$Info")) {
+            try {
+                val c = Class.forName(cn, false, classLoader)
+                hookAllByName(c, "getId", fixedHooker(gaid))
+            } catch (_: Throwable) {
+            }
+        }
+        try {
+            val drmId = java.security.MessageDigest.getInstance("SHA-256").digest(("drm:" + aid).toByteArray())
+            hookOne(android.media.MediaDrm::class.java.getDeclaredMethod("getPropertyByteArray", String::class.java), object : XposedInterface.Hooker {
+                override fun intercept(chain: XposedInterface.Chain): Any? =
+                    if (chain.getArg(0) as? String == "deviceUniqueId") drmId.clone() else chain.proceed()
+            })
+        } catch (t: Throwable) {
+            warn("MediaDrm hook", t)
+        }
     }
 
     // ------------------------------------------------------------------ sandbox: keystore per profile
@@ -283,7 +309,7 @@ class HookEngine(
     }
 
     private fun watched(exec: Executable, inner: XposedInterface.Hooker): XposedInterface.Hooker {
-        val pkg = monitorPkg ?: return inner
+        val pkg = (monitorPkg ?: return inner) + "#" + (fields["_profile"] ?: "")
         val where = "${exec.declaringClass?.simpleName}.${exec.name}"
         return object : XposedInterface.Hooker {
             override fun intercept(chain: XposedInterface.Chain): Any? {

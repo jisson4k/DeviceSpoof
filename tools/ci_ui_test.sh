@@ -51,7 +51,7 @@ adb shell input keyevent KEYCODE_BACK; sleep 2; alive; dump
 tap 'Choose'; alive; dump; need 'Done'; need 'Select shown'
 adb shell input keyevent KEYCODE_BACK; sleep 2; alive; dump; echo "OK target picker"
 tap 'Settings'; sleep 3; alive; dump; need 'Live status'; need 'LSPosed'; need 'SYSTEM'
-swipeup; swipeup; swipeup; alive; dump; need 'Live monitor'; echo "OK settings tab"
+swipeup; swipeup; swipeup; alive; dump; need 'Live monitor'; need 'Export'; need 'Import'; echo "OK settings tab"
 tap 'Device'; alive; dump
 tap 'Pick model'; alive; dump; need ' shown'; echo "OK model picker"
 adb shell input keyevent KEYCODE_BACK; sleep 2; alive

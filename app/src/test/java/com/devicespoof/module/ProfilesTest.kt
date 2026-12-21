@@ -26,6 +26,15 @@ class ProfilesTest {
         assertFalse(r.containsKey("_profile"))
     }
 
+    @Test fun archiveScriptParts() {
+        val a = Backup.archiveScript("com.x", "p1", false, "/out")
+        assertTrue(a.contains("/data/adb/mirage/sandbox/com.x/p1/data"))
+        assertTrue(a.contains("/out/obb.tar"))
+        val b = Backup.archiveScript("com.x", "p0", true, "/out")
+        assertTrue(b.contains("am force-stop 'com.x'"))
+        assertTrue(b.contains("-C '/data/user/0' 'com.x'"))
+    }
+
     @Test fun scriptsAreSafe() {
         val s = Profiles.switchScript("com.example.app", "p0", "p1")
         assertTrue(s.contains("P='com.example.app'"))

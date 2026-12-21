@@ -64,7 +64,18 @@ object AutoScope {
     }
 
     /** Puts one app in Mirage's scope (a sandbox profile was launched), whatever the switch says. */
-    fun ensure(ctx: Context, pkg: String): Result = run(ctx, listOf("+$pkg"), true)
+    fun ensure(ctx: Context, pkg: String): Result = run(ctx, listOf("+$pkg"), true).also { r ->
+        if (r.ok && r.newly.isNotEmpty()) { val sp = ctx.getSharedPreferences(SpoofSchema.PREFS, Context.MODE_PRIVATE)
+            sp.edit().putStringSet(ADDED_KEY, HashSet((sp.getStringSet(ADDED_KEY, emptySet()) ?: emptySet()) + r.newly)).apply() }
+    }
+
+    /** Takes an app back out of the scope, only if Mirage put it there. */
+    fun release(ctx: Context, pkg: String): Result {
+        val sp = ctx.getSharedPreferences(SpoofSchema.PREFS, Context.MODE_PRIVATE)
+        val added = sp.getStringSet(ADDED_KEY, emptySet()) ?: emptySet()
+        if (pkg !in added || pkg in FIXED) return Result(true, 0, 0, "")
+        return run(ctx, listOf("-$pkg"), true).also { r -> if (r.ok) sp.edit().putStringSet(ADDED_KEY, HashSet(added - pkg)).apply() }
+    }
 
     /** A newly installed app joins the scope. */
     fun addOne(ctx: Context, pkg: String): Result =
@@ -101,11 +112,16 @@ object AutoScope {
 /** Adds each newly installed app to Mirage's scope while "All apps in scope" is on. */
 class PackageAddedReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != Intent.ACTION_PACKAGE_ADDED || intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)) return
         val pkg = intent.data?.schemeSpecificPart ?: return
+        val ctx = context.applicationContext
+        val replaced = intent.action == Intent.ACTION_PACKAGE_REPLACED
+        if (!replaced && (intent.action != Intent.ACTION_PACKAGE_ADDED || intent.getBooleanExtra(Intent.EXTRA_REPLACING, false))) return
+        // An updated app keeps its place in the scope (Mirage targets it or it has sandbox profiles)
+        val keep = replaced && (pkg in Profiles.apps(ctx) || pkg in (SpoofSchema.prefs(ctx).getStringSet(SpoofSchema.TARGETS_KEY, emptySet()) ?: emptySet()))
+        if (replaced && !keep) return
         val pending = goAsync()
         Thread {
-            try { AutoScope.addOne(context.applicationContext, pkg) } catch (_: Throwable) {} finally { pending.finish() }
+            try { if (keep) AutoScope.ensure(ctx, pkg) else AutoScope.addOne(ctx, pkg) } catch (_: Throwable) {} finally { pending.finish() }
         }.start()
     }
 }

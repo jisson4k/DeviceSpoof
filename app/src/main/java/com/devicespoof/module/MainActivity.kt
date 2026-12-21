@@ -741,6 +741,48 @@ class MainActivity : Activity() {
         root.requestApplyInsets()
     }
 
+    // ------------------------------------------------------------------ export / import
+
+    private fun doExport() {
+        saveAll(null)
+        toast(T("正在导出到 Download/Mirage…", "Exporting to Download/Mirage…"))
+        val labels = labelCache ?: appLabelMap().also { labelCache = it }
+        Thread {
+            val out = try { Backup.export(applicationContext, labels) } catch (_: Throwable) { null }
+            runOnUiThread {
+                toast(if (out != null) T("已导出：Download/Mirage/${out.substringAfterLast('/')}", "Exported: Download/Mirage/${out.substringAfterLast('/')}")
+                else T("导出失败：需要 root", "Export failed: needs root"))
+            }
+        }.start()
+    }
+
+    private fun doImport() {
+        Thread {
+            val list = try { Backup.list() } catch (_: Throwable) { emptyList() }
+            runOnUiThread {
+                if (list.isEmpty()) { toast(T("Download/Mirage 里没有导出", "No exports in Download/Mirage")); return@runOnUiThread }
+                AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                    .setTitle(T("从 Download/Mirage 导入", "Import from Download/Mirage"))
+                    .setItems(list.toTypedArray()) { _, i ->
+                        toast(T("导入中…", "Importing…"))
+                        Thread {
+                            val r = try { Backup.import(applicationContext, list[i]) } catch (_: Throwable) { null }
+                            runOnUiThread {
+                                if (r == null) { toast(T("导入失败：需要 root", "Import failed: needs root")); return@runOnUiThread }
+                                targets.clear(); targets.addAll(prefs.getStringSet(SpoofSchema.TARGETS_KEY, emptySet()) ?: emptySet())
+                                editingApp = null; loadSaved(); refreshHeader(); refreshConfigBtn(); refreshModeHints()
+                                publishSaved()
+                                var msg = T("已导入 ${r.profiles} 个配置", "Imported ${r.profiles} profiles")
+                                if (r.skipped.isNotEmpty()) msg += T("；未安装，跳过：", "; not installed, skipped: ") + r.skipped.joinToString()
+                                if (r.older.isNotEmpty()) msg += T("；本机版本更旧，先更新：", "; older app version here, update first: ") + r.older.joinToString()
+                                AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle(T("导入完成", "Import done")).setMessage(msg).setPositiveButton("OK", null).show()
+                            }
+                        }.start()
+                    }.setNegativeButton(T("取消", "Cancel"), null).show()
+            }
+        }.start()
+    }
+
     // ------------------------------------------------------------------ Settings: live monitor
 
     private lateinit var monBox: LinearLayout
@@ -793,7 +835,7 @@ class MainActivity : Activity() {
                     val row = org.json.JSONArray().put(e.optLong(1)).put(e.optString(2)).put(e.optString(3)).put(e.optString(4)).put(e.optString(5)).put(e.optInt(6))
                     monEvents.addFirst(row)
                     monCounts[e.optString(2)] = (monCounts[e.optString(2)] ?: 0) + e.optInt(6)
-                    while (monEvents.size > 300) monEvents.removeLast()
+                    while (monEvents.size > 600) monEvents.removeLast()
                 }
                 monSince = r.optLong("seq", monSince)
                 if (ev.length() > 0 || since == 0L) renderMonitor()
@@ -806,6 +848,10 @@ class MainActivity : Activity() {
     private fun renderMonitor() {
         if (!::monBox.isInitialized) return
         val labels = labelCache ?: appLabelMap().also { labelCache = it }
+        fun pkgOf(p: String) = p.substringBefore('#')
+        // app chips with read counts
+        val perApp = LinkedHashMap<String, Int>()
+        for ((p, n) in monCounts) perApp[pkgOf(p)] = (perApp[pkgOf(p)] ?: 0) + n
         monChips.removeAllViews()
         fun chip(text: String, key: String?) {
             val on = monFilter == key
@@ -816,11 +862,21 @@ class MainActivity : Activity() {
                 setOnClickListener { monFilter = key; renderMonitor() }
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(6) })
         }
-        chip(T("全部", "All") + " " + monCounts.values.sum(), null)
-        for ((p, n) in monCounts.entries.sortedByDescending { it.value }.take(12)) chip((labels[p] ?: p.substringAfterLast('.')) + " " + n, p)
+        chip(T("全部", "All") + " " + perApp.values.sum(), null)
+        for ((p, n) in perApp.entries.sortedByDescending { it.value }.take(12)) chip((labels[p] ?: p.substringAfterLast('.')) + " " + n, p)
         monBox.removeAllViews()
-        val shown = monEvents.filter { monFilter == null || it.optString(1) == monFilter }.take(80)
-        if (shown.isEmpty()) {
+        // app -> profile -> field: [count, last time, last value, where]
+        data class Agg(var n: Int, var t: Long, var v: String, var w: String)
+        val tree = LinkedHashMap<String, LinkedHashMap<String, LinkedHashMap<String, Agg>>>()
+        for (e in monEvents) { // newest first
+            val p = e.optString(1); val pkg = pkgOf(p)
+            if (monFilter != null && pkg != monFilter) continue
+            val prof = p.substringAfter('#', "")
+            val f = tree.getOrPut(pkg) { LinkedHashMap() }.getOrPut(prof) { LinkedHashMap() }
+            val a = f.getOrPut(e.optString(3)) { Agg(0, e.optLong(0), e.optString(4), e.optString(2)) }
+            a.n += e.optInt(5)
+        }
+        if (tree.isEmpty()) {
             monBox.addView(TextView(this).apply {
                 text = if (lastStatus == null) T("系统框架钩子未运行，监控需要它", "The monitor needs the System framework hooks running")
                 else T("打开一个作用域内的应用，它读取的内容会实时出现在这里", "Open an app in scope; what it reads shows up here live")
@@ -829,23 +885,45 @@ class MainActivity : Activity() {
             return
         }
         val fmt = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US)
-        for (e in shown) {
-            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(5), 0, dp(5)) }
-            row.addView(iconView("ic_m_check_circle", "✓", 16, GREEN).apply { (layoutParams as LinearLayout.LayoutParams).rightMargin = dp(8) })
-            val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            val p = e.optString(1)
-            val n = e.optInt(5)
-            col.addView(TextView(this).apply {
-                text = (labels[p] ?: p) + " · " + fieldLabel(e.optString(3)) + (if (n > 1) "  ×$n" else "")
-                textSize = 12f; setTextColor(WHITE); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+        val beats = lastStatus?.optJSONObject("beats")
+        for ((pkg, profs) in tree.entries.take(10)) {
+            val beat = beats?.optJSONObject(pkg)
+            val failed = beat?.optJSONObject("g")?.let { g -> Status.GROUPS.filter { g.optString(it) == "fail" || g.optString(it) == "part" } } ?: emptyList()
+            val total = profs.values.sumOf { m -> m.values.sumOf { it.n } }
+            val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(10), 0, dp(4)) }
+            head.addView(iconView(if (failed.isEmpty()) "ic_m_check_circle" else "ic_m_cancel", if (failed.isEmpty()) "✓" else "✗", 18, if (failed.isEmpty()) GREEN else RED)
+                .apply { (layoutParams as LinearLayout.LayoutParams).rightMargin = dp(8) })
+            head.addView(TextView(this).apply { text = labels[pkg] ?: pkg; textSize = 14f; setTextColor(WHITE); setTypeface(typeface, Typeface.BOLD) },
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            head.addView(TextView(this).apply { text = T("$total 次", "$total reads"); textSize = 11f; setTextColor(MUTED) })
+            monBox.addView(head)
+            for (g in failed) monBox.addView(TextView(this).apply {
+                text = "✗ " + groupName(g) + T(" 钩子失败（点状态板里的应用看原因）", " hook failed (tap the app on the board for why)")
+                textSize = 11f; setTextColor(RED); setPadding(dp(26), dp(2), 0, dp(2))
             })
-            col.addView(TextView(this).apply {
-                text = e.optString(2) + " → " + e.optString(4)
-                textSize = 11f; setTextColor(MUTED); typeface = Typeface.MONOSPACE; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
-            })
-            row.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            row.addView(TextView(this).apply { text = fmt.format(java.util.Date(e.optLong(0))); textSize = 10f; setTextColor(MUTED) })
-            monBox.addView(row)
+            val ap = Profiles.get(this, pkg)
+            for ((prof, fields) in profs) {
+                val pname = if (prof.isEmpty()) T("默认身份", "Default identity") else (ap?.list?.firstOrNull { it.id == prof }?.name ?: prof)
+                monBox.addView(TextView(this).apply {
+                    text = T("配置 · ", "Profile · ") + pname; textSize = 11f; setTextColor(ACCENT_LIGHT); setPadding(dp(26), dp(4), 0, dp(2))
+                })
+                for ((key, a) in fields.entries.take(20)) {
+                    val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(26), dp(3), 0, dp(3)) }
+                    row.addView(TextView(this).apply { text = "✓"; textSize = 12f; setTextColor(GREEN); setPadding(0, 0, dp(8), 0) })
+                    val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                    col.addView(TextView(this).apply {
+                        text = fieldLabel(key) + (if (a.n > 1) "  ×${a.n}" else ""); textSize = 12f; setTextColor(WHITE); maxLines = 1
+                        ellipsize = android.text.TextUtils.TruncateAt.END
+                    })
+                    col.addView(TextView(this).apply {
+                        text = a.w + " → " + a.v; textSize = 10f; setTextColor(MUTED); typeface = Typeface.MONOSPACE; maxLines = 1
+                        ellipsize = android.text.TextUtils.TruncateAt.END
+                    })
+                    row.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                    row.addView(TextView(this).apply { text = fmt.format(java.util.Date(a.t)); textSize = 10f; setTextColor(MUTED) })
+                    monBox.addView(row)
+                }
+            }
         }
     }
 
@@ -856,6 +934,8 @@ class MainActivity : Activity() {
     private var propsState: Boolean? = null
     private var lastStatus: org.json.JSONObject? = null
     private var labelCache: Map<String, String>? = null
+    private var boardKey = ""
+    private var boardDrawn = 0L
 
     private fun buildSettingsPage(p: LinearLayout) {
         val card = makeCard(null)
@@ -883,6 +963,10 @@ class MainActivity : Activity() {
         aRow.addView(smallButton(T("语言", "Language")) { showLanguageDialog() }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(6) })
         aRow.addView(smallButton(T("使用说明", "How it works")) { showHelp() }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         about.addView(aRow)
+        val bRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(6), 0, 0) }
+        bRow.addView(smallButton(T("导出", "Export")) { doExport() }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(6) })
+        bRow.addView(smallButton(T("导入", "Import")) { doImport() }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        about.addView(bRow)
         p.addView(about)
     }
 
@@ -931,7 +1015,14 @@ class MainActivity : Activity() {
     private fun pollBoard() {
         Thread {
             val s = Status.read(contentResolver)
-            runOnUiThread { lastStatus = s; renderBoard(); renderChip() }
+            runOnUiThread {
+                // redraw only when something changed (or every 10 s for the "ago" times): no flicker, no load
+                val key = (s?.optJSONObject("beats")?.toString() ?: "-") + rootState + propsState + (RemotePrefs.service != null)
+                val now = System.currentTimeMillis()
+                lastStatus = s
+                if (key != boardKey || now - boardDrawn > 10000) { boardKey = key; boardDrawn = now; renderBoard() }
+                renderChip()
+            }
         }.start()
     }
 
@@ -2101,8 +2192,17 @@ class MainActivity : Activity() {
             items, listOf(all, pickedChip, ownChip), all, all,
             picked = LinkedHashSet(targets.filter { t -> apps.any { it.first == t } }),
             onDone = { set ->
+                val before = HashSet(targets)
                 targets.clear(); targets.addAll(set)
                 refreshTargetBtn()
+                // Mirage owns app scope: ticked apps go into its LSPosed scope, unticked ones come out (only those Mirage added)
+                val add = set - before; val drop = before - set - Profiles.apps(this)
+                if (add.isNotEmpty() || drop.isNotEmpty()) Thread {
+                    var ok = true
+                    for (p in add) ok = AutoScope.ensure(applicationContext, p).ok && ok
+                    for (p in drop) AutoScope.release(applicationContext, p)
+                    runOnUiThread { if (!ok) toast(T("作用域未更新：需要 root", "Scope not updated: needs root")) }
+                }.start()
                 toast(T("已选择 ${targets.size} 个应用，点「保存并应用」", "${targets.size} apps picked · tap Save"))
             },
             pickedChip = pickedChip
