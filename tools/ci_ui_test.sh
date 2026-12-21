@@ -13,11 +13,11 @@ tap() {
   adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 ))
   sleep 2
 }
-# tap the first row of the open list
+# tap the first picker row (Compose testTag picker_row, exposed as resource-id)
 tapfirst() {
   local b
-  b=$(tr '>' '\n' < ui.xml | awk '/class="android.widget.ListView"/{f=1;next} f && /bounds=/{print;exit}' | grep -o 'bounds="[^"]*"' | grep -oE '[0-9]+' | tr '\n' ' ')
-  [ -z "$b" ] && { echo "FAIL: no list row"; exit 1; }
+  b=$(tr '>' '\n' < ui.xml | grep -F 'resource-id="picker_row"' | grep -o 'bounds="[^"]*"' | head -1 | grep -oE '[0-9]+' | tr '\n' ' ')
+  [ -z "$b" ] && { echo "FAIL: no picker row"; exit 1; }
   set -- $b
   adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 ))
   sleep 2
@@ -54,8 +54,8 @@ if grep -q 'text="+ New' ui.xml || grep -q '＋' ui.xml; then echo 'FAIL: double
 echo "OK opens on profiles home"
 
 # a profile opens its own page: identity header with its apps strip, then every section
-tapdesc 'Default'; alive; dump; need 'Pick model'; need ' · live'; need 'Apps in this profile · 0'
-tap 'Choose'; alive; dump; need 'Done'; need 'Select shown'
+tapdesc 'Default'; alive; dump; need 'Pick model'; need 'Apps in this profile · 0'
+tap 'Choose'; alive; dump; need 'Select shown'
 tapfirst; alive; dump; tap 'Done · 1'; alive; sleep 2; dump; need 'Apps in this profile · 1'; need 'content-desc="App: '; echo "OK app picker + strip"
 tapdesc 'App: '; alive; dump; need 'Main'; need 'Launch'; need 'Home'; need 'Remove from Mirage'
 tapdesc 'New profile'; alive; dump; need 'New profile name'

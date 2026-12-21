@@ -1,0 +1,289 @@
+package com.devicespoof.module.ui.screens
+
+import android.annotation.SuppressLint
+import android.os.Handler
+import android.os.Looper
+import android.webkit.JavascriptInterface
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import com.devicespoof.module.Place
+import com.devicespoof.module.T
+import com.devicespoof.module.ui.components.MirageButton
+import com.devicespoof.module.ui.components.MirageButtonVariant
+import com.devicespoof.module.ui.components.MirageTopAppBar
+import com.devicespoof.module.ui.theme.MirageMonoStyle
+import com.devicespoof.module.ui.theme.MiragePillShape
+import com.devicespoof.module.ui.theme.MirageThemeTokens
+import java.util.Locale
+
+private class ComposeGpsBridge(private val onPick: (Double, Double) -> Unit) {
+    private val main = Handler(Looper.getMainLooper())
+
+    @JavascriptInterface
+    fun onPick(lat: Double, lon: Double) {
+        main.post { onPick(lat, lon) }
+    }
+}
+
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
+fun MapPickerScreen(
+    places: List<Place>,
+    initialLat: Double,
+    initialLon: Double,
+    onConfirm: (Double, Double) -> Unit,
+    onBack: () -> Unit
+) {
+    val sem = MirageThemeTokens.colors
+    val context = LocalContext.current
+    fun fmt(v: Double) = String.format(Locale.US, "%.6f", v)
+
+    var latText by remember { mutableStateOf(fmt(initialLat)) }
+    var lonText by remember { mutableStateOf(fmt(initialLon)) }
+    var query by remember { mutableStateOf("") }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
+
+    val webView = remember {
+        WebView(context).apply {
+            setBackgroundColor(android.graphics.Color.parseColor("#1A1D24"))
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.cacheMode = WebSettings.LOAD_DEFAULT
+        }
+    }
+
+    DisposableEffect(webView) {
+        val bridge = ComposeGpsBridge { lat, lon ->
+            latText = fmt(lat)
+            lonText = fmt(lon)
+            errorMsg = null
+        }
+        webView.addJavascriptInterface(bridge, "AndroidBridge")
+        webView.webViewClient = object : WebViewClient() {
+            override fun onPageFinished(view: WebView?, url: String?) {
+                super.onPageFinished(view, url)
+                val safeLat = if (initialLat in -85.0..85.0) initialLat else 35.0
+                val safeLon = if (initialLon in -180.0..180.0) initialLon else 105.0
+                val zoom = if (initialLat in -80.0..80.0) 11 else 4
+                view?.evaluateJavascript(
+                    "window.setPoint && window.setPoint(${fmt(safeLat)}, ${fmt(safeLon)}, $zoom, true);",
+                    null
+                )
+            }
+        }
+        webView.loadUrl("file:///android_asset/map.html")
+        onDispose {
+            try {
+                webView.removeJavascriptInterface("AndroidBridge")
+                webView.destroy()
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
+    val shownPlaces = remember(places, query) {
+        val q = query.trim().lowercase()
+        if (q.isEmpty()) emptyList()
+        else {
+            val parts = q.split(Regex("\\s+")).filter { it.isNotEmpty() }
+            places.filter { p ->
+                val hay = "${p.name} ${p.en} ${p.country}".lowercase()
+                parts.all { hay.contains(it) }
+            }.take(40)
+        }
+    }
+
+    Column(modifier = Modifier.fillMaxSize().background(sem.canvas)) {
+        MirageTopAppBar(title = T("GPS 地图选点", "GPS map picker"), onBack = onBack)
+
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .widthIn(max = 640.dp)
+                    .windowInsetsPadding(WindowInsets.navigationBars)
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    singleLine = true,
+                    shape = MiragePillShape,
+                    leadingIcon = { Icon(Icons.Rounded.Search, null) },
+                    trailingIcon = {
+                        if (query.isNotEmpty()) {
+                            IconButton(onClick = { query = "" }) {
+                                Icon(Icons.Rounded.Close, T("清空", "Clear"))
+                            }
+                        }
+                    },
+                    placeholder = {
+                        Text(
+                            T(
+                                "搜索地名（离线库 ${places.size} 个地点）",
+                                "Search places (${places.size} offline)"
+                            )
+                        )
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                if (shownPlaces.isNotEmpty()) {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 150.dp)
+                    ) {
+                        LazyColumn {
+                            items(shownPlaces) { p ->
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            latText = fmt(p.lat)
+                                            lonText = fmt(p.lon)
+                                            query = ""
+                                            errorMsg = null
+                                            webView.evaluateJavascript(
+                                                "window.setPoint && window.setPoint(${fmt(p.lat)}, ${fmt(p.lon)}, 11, true);",
+                                                null
+                                            )
+                                        }
+                                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                                ) {
+                                    Text("${p.name}  ${p.en}", style = MaterialTheme.typography.bodyMedium)
+                                    Text(
+                                        "${p.country} · ${fmt(p.lat)}, ${fmt(p.lon)}",
+                                        style = MirageMonoStyle.copy(fontSize = 11.sp),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Embedded Leaflet map (same asset & bridge as MainActivity.kt)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .clip(RoundedCornerShape(20.dp))
+                ) {
+                    AndroidView(
+                        factory = { webView },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(
+                        value = latText,
+                        onValueChange = { latText = it; errorMsg = null },
+                        label = { Text(T("纬度", "Latitude")) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        textStyle = MirageMonoStyle.copy(fontSize = 13.sp),
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = lonText,
+                        onValueChange = { lonText = it; errorMsg = null },
+                        label = { Text(T("经度", "Longitude")) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        textStyle = MirageMonoStyle.copy(fontSize = 13.sp),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                if (errorMsg != null) {
+                    Text(
+                        text = errorMsg!!,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = sem.bad
+                    )
+                } else {
+                    Text(
+                        text = T(
+                            "点击地图或拖动标记选点；无网时仍可选点与搜索离线地名。",
+                            "Tap the map or drag the marker. Tiles need internet; picking & search work offline."
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                MirageButton(
+                    label = T("使用此坐标", "Use these coordinates"),
+                    variant = MirageButtonVariant.Filled,
+                    onClick = {
+                        val la = latText.trim().toDoubleOrNull()
+                        val lo = lonText.trim().toDoubleOrNull()
+                        when {
+                            la == null || la !in -90.0..90.0 -> {
+                                errorMsg = T("纬度需为 -90 ~ 90 的数字", "Latitude must be -90 to 90")
+                            }
+                            lo == null || lo !in -180.0..180.0 -> {
+                                errorMsg = T("经度需为 -180 ~ 180 的数字", "Longitude must be -180 to 180")
+                            }
+                            else -> onConfirm(la, lo)
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(4.dp))
+            }
+        }
+    }
+}
