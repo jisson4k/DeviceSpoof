@@ -68,7 +68,7 @@ object AutoScope {
         if (!isOn(ctx) || pkg in excludes(ctx) || pkg == SpoofSchema.MODULE_PKG) Result(true, 0, 0, "")
         else run(ctx, listOf("+$pkg"), true).also { r ->
             if (r.ok) { val sp = ctx.getSharedPreferences(SpoofSchema.PREFS, Context.MODE_PRIVATE)
-                sp.edit().putStringSet(ADDED_KEY, HashSet((sp.getStringSet(ADDED_KEY, emptySet()) ?: emptySet()) + r.newly).apply() }
+                sp.edit().putStringSet(ADDED_KEY, HashSet((sp.getStringSet(ADDED_KEY, emptySet()) ?: emptySet()) + r.newly)).apply() }
         }
 
     private fun run(ctx: Context, lines: List<String>, refresh: Boolean): Result {
