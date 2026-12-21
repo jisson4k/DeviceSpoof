@@ -45,8 +45,9 @@ object SpoofSchema {
     const val G_CELL = "cell"
     const val G_CELL2 = "cell2"
     const val G_SYS = "sys"
+    const val G_HW = "hw"
 
-    val groups = listOf(G_BUILD, G_ID, G_NET, G_SIM, G_SIM2, G_CELL, G_CELL2, G_SYS)
+    val groups = listOf(G_BUILD, G_HW, G_ID, G_NET, G_SIM, G_SIM2, G_CELL, G_CELL2, G_SYS)
 
     fun groupTitle(g: String): String = when (g) {
         G_BUILD -> T("机型", "Device model")
@@ -57,6 +58,7 @@ object SpoofSchema {
         G_CELL -> T("基站 · SIM 1", "Towers · SIM 1")
         G_CELL2 -> T("基站 · SIM 2", "Towers · SIM 2")
         G_SYS -> T("位置 / 地区", "Location & region")
+        G_HW -> T("硬件 / 网页指纹", "Hardware & web fingerprint")
         else -> g
     }
 
@@ -78,6 +80,15 @@ object SpoofSchema {
         FieldDef("device_name", "设备名称（设置里显示）", "Device name (shown in Settings)", G_BUILD, "iPhone 17 Pro"),
         FieldDef("user_agent", "浏览器 User-Agent", "Browser User-Agent", G_BUILD,
             "留空 = 自动", "empty = automatic"),
+
+        // ---- Hardware & web fingerprint ----
+        FieldDef("soc_manufacturer", "芯片厂商", "Chip maker", G_HW, "QTI"),
+        FieldDef("soc_model", "芯片型号", "Chip model", G_HW, "SM8750"),
+        FieldDef("gpu", "GPU（WebGL）", "GPU (WebGL)", G_HW, "Adreno (TM) 830"),
+        FieldDef("screen", "屏幕像素", "Screen (px)", G_HW, "1080x2340"),
+        FieldDef("density", "像素密度", "Pixel ratio", G_HW, "2.625"),
+        FieldDef("ram_gb", "内存 GB", "RAM (GB)", G_HW, "12"),
+        FieldDef("cpu_cores", "CPU 核心数", "CPU cores", G_HW, "8"),
 
         // ---- Identifiers ----
         FieldDef("android_id", "Android ID", "Android ID", G_ID, "16 位十六进制", "16 hex chars"),

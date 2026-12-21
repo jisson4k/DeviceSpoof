@@ -7,6 +7,7 @@ import android.location.LocationManager
 import android.net.wifi.WifiInfo
 import android.os.Build
 import android.os.SystemClock
+import android.system.Os
 import android.provider.Settings
 import android.telephony.ServiceState
 import android.telephony.SubscriptionInfo
@@ -28,11 +29,16 @@ import java.util.function.Consumer
  */
 class HookEngine(
     private val api: XposedModule,
-    private val fields: Map<String, String>,
+    /** Current fields. System processes pass a live source that follows every Save (no reboot). */
+    private val source: () -> Map<String, String>,
     private val classLoader: ClassLoader,
     /** System-wide mode: the phone process already serves carrier / tower data per SIM. */
     private val systemWide: Boolean = false
 ) {
+    constructor(api: XposedModule, fields: Map<String, String>, classLoader: ClassLoader, systemWide: Boolean = false) :
+        this(api, { fields }, classLoader, systemWide)
+
+    private val fields: Map<String, String> get() = source()
 
     private fun log(msg: String) {
         try {
@@ -157,6 +163,7 @@ class HookEngine(
         hookDeviceName()
         hookUserAgent()
         hookCarrierBroadcast()
+        hookHardware()
     }
 
     // ------------------------------------------------------------------ Hook 工具
@@ -915,6 +922,131 @@ class HookEngine(
         }
     }
 
+    // ------------------------------------------------------------------ exact hardware (SoC, RAM, cores) + web fingerprint
+
+    /** Build.SOC_MANUFACTURER / SOC_MODEL, RAM (ActivityManager.MemoryInfo), cores, and the WebView JS shim. */
+    private fun hookHardware() {
+        try {
+            fields["soc_manufacturer"]?.let { setStaticField(Build::class.java, "SOC_MANUFACTURER", it) }
+            fields["soc_model"]?.let { setStaticField(Build::class.java, "SOC_MODEL", it) }
+        } catch (_: Throwable) {
+        }
+        fields["cpu_cores"]?.toIntOrNull()?.let { n ->
+            try {
+                hookOne(Runtime::class.java.getDeclaredMethod("availableProcessors"), object : XposedInterface.Hooker {
+                    override fun intercept(chain: XposedInterface.Chain): Any = n
+                })
+            } catch (t: Throwable) { warn("hook availableProcessors", t) }
+            try {
+                hookOne(Os::class.java.getDeclaredMethod("sysconf", Int::class.javaPrimitiveType), object : XposedInterface.Hooker {
+                    override fun intercept(chain: XposedInterface.Chain): Any? {
+                        // _SC_NPROCESSORS_ONLN = 97, _SC_NPROCESSORS_CONF = 96
+                        val name = chain.args.firstOrNull() as? Int
+                        return if (name == 96 || name == 97) n.toLong() else chain.proceed()
+                    }
+                })
+            } catch (_: Throwable) {}
+        }
+        fields["ram_gb"]?.toLongOrNull()?.let { gb ->
+            val bytes = gb * 1024L * 1024L * 1024L
+            try {
+                hookAllByName(android.app.ActivityManager::class.java, "getMemoryInfo", object : XposedInterface.Hooker {
+                    override fun intercept(chain: XposedInterface.Chain): Any? {
+                        val res = chain.proceed()
+                        try {
+                            (chain.args.firstOrNull() as? android.app.ActivityManager.MemoryInfo)?.let { mi ->
+                                val ratio = if (mi.totalMem > 0) mi.availMem.toDouble() / mi.totalMem else 0.4
+                                mi.totalMem = bytes
+                                mi.availMem = (bytes * ratio).toLong()
+                            }
+                        } catch (_: Throwable) {
+                        }
+                        return res
+                    }
+                })
+            } catch (t: Throwable) { warn("hook getMemoryInfo", t) }
+        }
+        installWebFingerprint()
+    }
+
+    /**
+     * Injects a document-start script into every WebView so the page's JS reads the fake device:
+     * navigator.platform / userAgentData, deviceMemory, hardwareConcurrency, screen size + DPR,
+     * touch points, and the WebGL vendor/renderer. In iPhone mode it reports a genuine Safari/Apple
+     * surface (no userAgentData, Apple GPU). Covers fingerprinting even where only the UA is read.
+     */
+    private fun installWebFingerprint() {
+        val js = buildFingerprintJs() ?: return
+        val hookedClients = java.util.Collections.synchronizedSet(HashSet<Class<*>>())
+        val pageHook = object : XposedInterface.Hooker {
+            override fun intercept(chain: XposedInterface.Chain): Any? {
+                val res = chain.proceed()
+                try {
+                    val wv = chain.args.firstOrNull() as? android.webkit.WebView
+                    wv?.evaluateJavascript(js, null)
+                } catch (_: Throwable) {
+                }
+                return res
+            }
+        }
+        fun hookClientClass(cls: Class<*>) {
+            if (!hookedClients.add(cls)) return
+            for (m in cls.declaredMethods) {
+                if ((m.name == "onPageStarted" || m.name == "onPageCommitVisible" || m.name == "onPageFinished") && !m.isSynthetic) hookOne(m, pageHook)
+            }
+        }
+        try {
+            hookClientClass(android.webkit.WebViewClient::class.java)
+            // Apps override onPageStarted without calling super: hook each client class as it is set
+            hookOne(android.webkit.WebView::class.java.getDeclaredMethod("setWebViewClient", android.webkit.WebViewClient::class.java), object : XposedInterface.Hooker {
+                override fun intercept(chain: XposedInterface.Chain): Any? {
+                    try {
+                        var c: Class<*>? = chain.args.firstOrNull()?.javaClass
+                        while (c != null && c != android.webkit.WebViewClient::class.java && c != Any::class.java) {
+                            hookClientClass(c); c = c.superclass
+                        }
+                    } catch (_: Throwable) {
+                    }
+                    return chain.proceed()
+                }
+            })
+        } catch (t: Throwable) {
+            warn("hook WebView for fingerprint failed", t)
+        }
+    }
+
+    private fun buildFingerprintJs(): String? {
+        val isApple = fields["manufacturer"].equals("Apple", true) || fields["brand"].equals("Apple", true)
+        val gpu = fields["gpu"]
+        val screen = fields["screen"]?.split('x')?.mapNotNull { it.trim().toIntOrNull() }?.takeIf { it.size == 2 }
+        val dpr = fields["density"]?.toDoubleOrNull()
+        val mem = fields["ram_gb"]?.toIntOrNull()?.coerceAtMost(8)
+        val cores = fields["cpu_cores"]?.toIntOrNull()
+        if (gpu == null && screen == null && dpr == null && mem == null && cores == null && !isApple) return null
+        val sb = StringBuilder("(function(){if(window.__mrg)return;window.__mrg=1;try{var D=function(o,p,v){try{Object.defineProperty(o,p,{get:function(){return v},configurable:true})}catch(e){}};")
+        val vendor = if (isApple) "Apple Inc." else "Google Inc."
+        if (gpu != null) {
+            sb.append("var ov="$vendor",orr=${jsStr(gpu)};function P(C){if(!C||!C.prototype)return;var g=C.prototype.getParameter;C.prototype.getParameter=function(p){if(p===37445)return ov;if(p===37446)return orr;if(p===7936)return ov;if(p===7937)return orr;return g.apply(this,arguments)}}P(window.WebGLRenderingContext);P(window.WebGL2RenderingContext);")
+        }
+        if (mem != null) sb.append("D(navigator,'deviceMemory',$mem);")
+        if (cores != null) sb.append("D(navigator,'hardwareConcurrency',$cores);")
+        if (screen != null) {
+            val (w, h) = screen
+            sb.append("D(screen,'width',$w);D(screen,'height',$h);D(screen,'availWidth',$w);D(screen,'availHeight',$h);")
+            if (dpr != null) sb.append("D(window,'devicePixelRatio',$dpr);")
+        }
+        if (isApple) {
+            sb.append("D(navigator,'platform','iPhone');D(navigator,'vendor','Apple Computer, Inc.');D(navigator,'maxTouchPoints',5);try{delete navigator.userAgentData;}catch(e){}D(navigator,'userAgentData',undefined);try{delete navigator.connection;}catch(e){}")
+        } else {
+            sb.append("D(navigator,'maxTouchPoints',5);")
+            fields["model"]?.let { sb.append("try{if(navigator.userAgentData){var g=navigator.userAgentData.getHighEntropyValues.bind(navigator.userAgentData);navigator.userAgentData.getHighEntropyValues=function(h){return g(h).then(function(v){v.model=${jsStr(it)};v.platform='Android';return v})}}}catch(e){}") }
+        }
+        sb.append("}catch(e){}})();")
+        return sb.toString()
+    }
+
+    private fun jsStr(s: String): String = """ + s.replace("\", "\\").replace(""", "\"") + """
+
     // ------------------------------------------------------------------ status-bar carrier text (SPN / PLMN broadcast)
 
     private fun hookCarrierBroadcast() {
@@ -983,9 +1115,10 @@ class HookEngine(
      * are only changed while they are written to a Parcel, then restored, so the phone keeps working.
      */
     fun installPhoneServer() {
-        val imei = fields["imei"]
-        val imei2 = fields["imei2"]
-        fun imeiFor(slot: Int): String? = if (slot >= 1 && imei2 != null) imei2 else imei
+        fun imeiFor(slot: Int): String? {
+            val imei2 = fields["imei2"]
+            return if (slot >= 1 && imei2 != null) imei2 else fields["imei"]
+        }
 
         fun hookServer(clsName: String, method: String, value: (args: List<Any?>) -> String?) {
             try {
@@ -1004,7 +1137,7 @@ class HookEngine(
 
         val pim = "com.android.phone.PhoneInterfaceManager"
         val psi = "com.android.internal.telephony.PhoneSubInfoController"
-        if (imei != null || imei2 != null) {
+        run {
             hookServer(pim, "getImeiForSlot") { a -> imeiFor(intArg(a) ?: 0) }
             hookServer(pim, "getDeviceIdWithFeature") { _ -> imeiFor(0) }
             hookServer(pim, "getTypeAllocationCodeForSlot") { a -> imeiFor(intArg(a) ?: 0)?.take(8) }
@@ -1012,17 +1145,16 @@ class HookEngine(
             hookServer(psi, "getImeiForSubscriber") { a -> imeiFor(slotOfSub(intArg(a) ?: -1)) }
             hookServer(psi, "getDeviceId") { _ -> imeiFor(0) }
         }
-        fields["meid"]?.let { meid ->
-            hookServer(pim, "getMeidForSlot") { _ -> meid }
-        }
+        hookServer(pim, "getMeidForSlot") { _ -> fields["meid"] }
         // EID: EuiccController answers EuiccManager.getEid for every app (Settings, *#06#);
         // UiccCardInfo carries it in TelephonyManager.getUiccCardsInfo. Physical cards (no EID) stay empty.
-        fields["eid"]?.let { eid ->
+        run {
             try {
                 val ec = Class.forName("com.android.internal.telephony.euicc.EuiccController", false, classLoader)
                 hookAllByName(ec, "getEid", object : XposedInterface.Hooker {
                     override fun intercept(chain: XposedInterface.Chain): Any? {
                         val res = chain.proceed()
+                        val eid = fields["eid"] ?: return res
                         return if ((res as? String).isNullOrEmpty()) res else eid
                     }
                 })
@@ -1034,6 +1166,7 @@ class HookEngine(
                 hookOne(uci.getDeclaredMethod("writeToParcel", android.os.Parcel::class.java, Int::class.javaPrimitiveType), object : XposedInterface.Hooker {
                     override fun intercept(chain: XposedInterface.Chain): Any? {
                         val info = chain.thisObject ?: return chain.proceed()
+                        val eid = fields["eid"] ?: return chain.proceed()
                         val f = findField(info.javaClass, "mEid") ?: return chain.proceed()
                         val old = try { f.get(info) as? String } catch (_: Throwable) { null }
                         if (old.isNullOrEmpty()) return chain.proceed()
@@ -1140,7 +1273,7 @@ class HookEngine(
         }
 
         // Every CellIdentity leaving the phone process (getAllCellInfo, callbacks, listeners)
-        if (anyCells()) {
+        run {
             for (n in listOf("CellIdentityLte", "CellIdentityNr", "CellIdentityWcdma", "CellIdentityGsm", "CellIdentityTdscdma")) {
                 try {
                     val cls = Class.forName("android.telephony.$n")
@@ -1194,14 +1327,14 @@ class HookEngine(
     }
 
     private fun installLocationServer() {
-        val lat = fields["gps_lat"]?.trim()?.toDoubleOrNull() ?: return
-        val lon = fields["gps_lon"]?.trim()?.toDoubleOrNull() ?: return
-        if (lat !in -90.0..90.0 || lon !in -180.0..180.0) return
         val rnd = java.util.Random()
         try {
             hookOne(Location::class.java.getDeclaredMethod("writeToParcel", android.os.Parcel::class.java, Int::class.javaPrimitiveType), object : XposedInterface.Hooker {
                 override fun intercept(chain: XposedInterface.Chain): Any? {
                     val loc = chain.thisObject as? Location ?: return chain.proceed()
+                    val lat = fields["gps_lat"]?.trim()?.toDoubleOrNull() ?: return chain.proceed()
+                    val lon = fields["gps_lon"]?.trim()?.toDoubleOrNull() ?: return chain.proceed()
+                    if (lat !in -90.0..90.0 || lon !in -180.0..180.0) return chain.proceed()
                     val oLat = loc.latitude
                     val oLon = loc.longitude
                     try {
@@ -1243,15 +1376,13 @@ class HookEngine(
      * Bundle's "value" is replaced for android_id, bluetooth_address, bluetooth_name and device_name.
      */
     private fun installSettingsServer() {
-        val secure = HashMap<String, String>()
-        val global = HashMap<String, String>()
-        fields["android_id"]?.let { secure[Settings.Secure.ANDROID_ID] = it }
-        fields["bt_mac"]?.let { secure["bluetooth_address"] = it }
-        fields["device_name"]?.let {
-            secure["bluetooth_name"] = it
-            global["device_name"] = it
+        fun secureVal(name: String): String? = when (name) {
+            Settings.Secure.ANDROID_ID -> fields["android_id"]
+            "bluetooth_address" -> fields["bt_mac"]
+            "bluetooth_name" -> fields["device_name"]
+            else -> null
         }
-        if (secure.isEmpty() && global.isEmpty()) return
+        fun globalVal(name: String): String? = if (name == "device_name") fields["device_name"] else null
         try {
             val cls = Class.forName("android.content.ContentProvider\$Transport")
             hookAllByName(cls, "call", object : XposedInterface.Hooker {
@@ -1262,7 +1393,7 @@ class HookEngine(
                         val mi = args.indexOfFirst { it is String && (it == "GET_secure" || it == "GET_global") }
                         if (mi < 0) return res
                         val name = args.getOrNull(mi + 1) as? String ?: return res
-                        val fake = (if (args[mi] == "GET_secure") secure[name] else global[name]) ?: return res
+                        val fake = (if (args[mi] == "GET_secure") secureVal(name) else globalVal(name)) ?: return res
                         // Only answers to other processes change: system_server's own reads (Bluetooth
                         // service pushing the adapter name/address) stay real, so nothing real is rewritten.
                         if (!remoteAppCaller()) return res
@@ -1286,15 +1417,15 @@ class HookEngine(
      * Fields the system already redacted for an app without permission stay redacted.
      */
     private fun installWifiServer() {
-        val mac = fields["wifi_mac"]
-        val bssid = fields["wifi_bssid"]
-        val ssid = fields["wifi_ssid"]
-        if (mac == null && bssid == null && ssid == null) return
         val redactedMac = "02:00:00:00:00:00"
         try {
             hookOne(WifiInfo::class.java.getDeclaredMethod("writeToParcel", android.os.Parcel::class.java, Int::class.javaPrimitiveType), object : XposedInterface.Hooker {
                 override fun intercept(chain: XposedInterface.Chain): Any? {
                     val wi = chain.thisObject ?: return chain.proceed()
+                    val mac = fields["wifi_mac"]
+                    val bssid = fields["wifi_bssid"]
+                    val ssid = fields["wifi_ssid"]
+                    if (mac == null && bssid == null && ssid == null) return chain.proceed()
                     if (!wifiCallerOk()) return chain.proceed()
                     val saved = ArrayList<Pair<String, Any?>>()
                     try {

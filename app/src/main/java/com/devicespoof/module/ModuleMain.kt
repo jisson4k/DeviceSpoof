@@ -43,13 +43,47 @@ class ModuleMain : XposedModule() {
      */
     override fun onSystemServerStarting(param: XposedModuleInterface.SystemServerStartingParam) {
         try {
-            val blob = readConfig("android") ?: return
-            if (!isSystemWide(blob)) return
-            val fields = parseFields("android", blob, enforceTargets = false) ?: return
-            HookEngine(this, fields, param.classLoader, systemWide = true).installSystemServer()
-            log(Log.INFO, TAG, "system_server: system-wide mode with ${fields.size} fields")
+            // Hooks are always installed and read the config live: turning system-wide on/off or
+            // changing any value applies on Save, no reboot.
+            HookEngine(this, liveSystemFields(), param.classLoader, systemWide = true).installSystemServer()
+            log(Log.INFO, TAG, "system_server: live system-wide hooks installed")
         } catch (t: Throwable) {
             log(Log.ERROR, TAG, "onSystemServerStarting error", t)
+        }
+    }
+
+    // ------------------------------------------------------------------ live config (system processes)
+
+    @Volatile private var liveBlob: String? = null
+    @Volatile private var liveFields: Map<String, String> = emptyMap()
+    @Volatile private var liveCheckedAt = 0L
+    private var liveListener: android.content.SharedPreferences.OnSharedPreferenceChangeListener? = null
+
+    /**
+     * Fields of the default profile while system-wide is on, else empty. Re-reads LSPosed remote prefs
+     * when they change (listener) and at most every 1.5 s as a fallback, so a Save lands live.
+     */
+    private fun liveSystemFields(): () -> Map<String, String> {
+        try {
+            val sp = getRemotePreferences(SpoofSchema.PREFS)
+            val l = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> liveCheckedAt = 0L }
+            liveListener = l
+            sp.registerOnSharedPreferenceChangeListener(l)
+        } catch (_: Throwable) {
+        }
+        return {
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (now - liveCheckedAt > 1500L) {
+                liveCheckedAt = now
+                val blob = try { getRemotePreferences(SpoofSchema.PREFS).getString(SpoofSchema.BLOB_KEY, null) } catch (_: Throwable) { null }
+                if (blob != liveBlob) {
+                    liveBlob = blob
+                    liveFields = if (blob != null && isSystemWide(blob)) {
+                        try { parseFields("android", blob, enforceTargets = false) ?: emptyMap() } catch (_: Throwable) { emptyMap() }
+                    } else emptyMap()
+                }
+            }
+            liveFields
         }
     }
 
@@ -59,24 +93,23 @@ class ModuleMain : XposedModule() {
             // Never the framework itself (handled in onSystemServerStarting) or this app
             if (pkg == "android" || pkg == SpoofSchema.MODULE_PKG) return
 
+            // Phone process: always hooked, reading the config live (IMEI, SIMs, towers, EID switch on Save)
+            if (pkg == PHONE_PKG) {
+                HookEngine(this, liveSystemFields(), param.classLoader, systemWide = true).installPhoneServer()
+                log(Log.INFO, TAG, "phone: live hooks installed")
+                return
+            }
+
             // System-wide mode: the default profile applies to every scoped process, no target list.
             val defaultBlob = readConfig(pkg)
             if (defaultBlob != null && isSystemWide(defaultBlob)) {
                 val fields = parseFields(pkg, (readAppOverride(pkg) ?: defaultBlob), enforceTargets = false)
                     ?: parseFields(pkg, defaultBlob, enforceTargets = false)
                 if (fields == null) return
-                val engine = HookEngine(this, fields, param.classLoader, systemWide = true)
-                if (pkg == PHONE_PKG) {
-                    // Inside the telephony process only the outgoing data is rewritten (keeps the phone stable)
-                    engine.installPhoneServer()
-                } else {
-                    engine.install()
-                }
+                HookEngine(this, fields, param.classLoader, systemWide = true).install()
                 log(Log.INFO, TAG, "system-wide: hooked $pkg with ${fields.size} fields")
                 return
             }
-            if (pkg == PHONE_PKG) return
-
             val override = readAppOverride(pkg)
             val blob = override ?: readConfig(pkg)
             if (blob.isNullOrBlank()) {

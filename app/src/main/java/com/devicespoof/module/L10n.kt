@@ -41,3 +41,12 @@ object L10n {
 
 /** Pick the Chinese or English text for the current UI language. */
 fun T(zh: String, en: String): String = if (L10n.zh) zh else en
+
+/** Regional-indicator flag emoji for a 2-letter ISO country code, e.g. "dz" -> 🇩🇿. */
+fun flagEmoji(iso: String): String {
+    val c = iso.trim().uppercase()
+    if (c.length != 2 || c.any { it < 'A' || it > 'Z' }) return "🏳️"
+    val sb = StringBuilder()
+    for (ch in c) sb.appendCodePoint(0x1F1E6 + (ch - 'A'))
+    return sb.toString()
+}

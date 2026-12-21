@@ -1,0 +1,253 @@
+package com.devicespoof.module
+
+import android.app.Activity
+import android.app.Dialog
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
+import android.text.Editable
+import android.text.InputType
+import android.text.TextWatcher
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowManager
+import android.widget.BaseAdapter
+import android.widget.EditText
+import android.widget.HorizontalScrollView
+import android.widget.LinearLayout
+import android.widget.ListView
+import android.widget.TextView
+
+/**
+ * One picker for the whole app: a full-height dark sheet with a drag handle, a title, a sticky
+ * search box with a clear button, optional filter chips, and a single list. Rows have a badge
+ * (flag emoji or brand letter), a title, a subtitle, a tick for the current pick, and optional
+ * children that open inline under the row (a country's carriers). Tapping a row with no children
+ * picks it and closes.
+ */
+class PickerSheet(private val act: Activity) {
+
+    class Item(
+        val badge: String,
+        val title: String,
+        val subtitle: String = "",
+        /** Extra words matched by search (codes, other-language names). */
+        val keywords: String = "",
+        /** Chip this row belongs to (null = shown under every chip). */
+        val chip: String? = null,
+        val selected: Boolean = false,
+        val children: List<Item> = emptyList(),
+        val onPick: (() -> Unit)? = null
+    )
+
+    private val BG = Color.parseColor("#14171D")
+    private val CARD = Color.parseColor("#1A1D24")
+    private val BORDER = Color.parseColor("#2C3240")
+    private val INPUT = Color.parseColor("#0F1115")
+    private val ACCENT = Color.parseColor("#4F8CFF")
+    private val ACCENT_LIGHT = Color.parseColor("#8FB4FF")
+    private val WHITE = Color.parseColor("#F2F5FA")
+    private val MUTED = Color.parseColor("#8A93A6")
+    private val SEL = Color.parseColor("#1F2A40")
+
+    private fun dp(v: Int): Int = (v * act.resources.displayMetrics.density + 0.5f).toInt()
+    private fun round(color: Int, r: Int, stroke: Int? = null) = GradientDrawable().apply {
+        cornerRadius = dp(r).toFloat(); setColor(color); if (stroke != null) setStroke(dp(1), stroke)
+    }
+
+    /** [allChip], when given, is the chip that shows every row (e.g. "All"). */
+    fun show(title: String, hint: String, items: List<Item>, chips: List<String> = emptyList(), startChip: String? = null, allChip: String? = null) {
+        val dlg = Dialog(act, android.R.style.Theme_DeviceDefault_NoActionBar)
+        val root = LinearLayout(act).apply {
+            orientation = LinearLayout.VERTICAL
+            background = round(BG, 20)
+            setPadding(dp(14), dp(8), dp(14), dp(8))
+        }
+        // drag handle + title row
+        root.addView(View(act).apply { background = round(BORDER, 3) },
+            LinearLayout.LayoutParams(dp(40), dp(5)).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = dp(10) })
+        val head = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        head.addView(TextView(act).apply {
+            text = title; textSize = 18f; setTextColor(WHITE); setTypeface(typeface, Typeface.BOLD)
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        head.addView(TextView(act).apply {
+            text = "✕"; textSize = 18f; setTextColor(MUTED); setPadding(dp(12), dp(4), dp(4), dp(4))
+            setOnClickListener { dlg.dismiss() }
+        })
+        root.addView(head)
+
+        // search
+        val searchRow = LinearLayout(act).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            background = round(INPUT, 12, BORDER)
+            setPadding(dp(12), 0, dp(6), 0)
+        }
+        searchRow.addView(TextView(act).apply { text = "⌕"; textSize = 16f; setTextColor(MUTED) })
+        val search = EditText(act).apply {
+            this.hint = hint; textSize = 14f; setTextColor(WHITE); setHintTextColor(MUTED)
+            isSingleLine = true; inputType = InputType.TYPE_CLASS_TEXT; background = null
+            setPadding(dp(8), dp(10), dp(8), dp(10))
+        }
+        searchRow.addView(search, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val clear = TextView(act).apply {
+            text = "✕"; textSize = 14f; setTextColor(MUTED); setPadding(dp(8), dp(8), dp(8), dp(8)); visibility = View.GONE
+            setOnClickListener { search.setText("") }
+        }
+        searchRow.addView(clear)
+        root.addView(searchRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
+
+        // chips
+        var chip: String? = startChip ?: chips.firstOrNull()
+        val chipViews = ArrayList<TextView>()
+        lateinit var rebuild: () -> Unit
+        if (chips.isNotEmpty()) {
+            val hs = HorizontalScrollView(act).apply { isHorizontalScrollBarEnabled = false }
+            val row = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL }
+            for (c in chips) {
+                val tv = TextView(act).apply {
+                    text = c; textSize = 13f; setPadding(dp(14), dp(7), dp(14), dp(7))
+                    setOnClickListener { chip = c; rebuild() }
+                }
+                chipViews.add(tv)
+                row.addView(tv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(6) })
+            }
+            hs.addView(row)
+            root.addView(hs, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
+        }
+
+        // list
+        val countTv = TextView(act).apply { textSize = 11f; setTextColor(MUTED); setPadding(dp(4), dp(10), 0, dp(4)) }
+        root.addView(countTv)
+        val list = ListView(act).apply { divider = null; selector = ColorDrawable(Color.TRANSPARENT); isVerticalScrollBarEnabled = false }
+        root.addView(list, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        val empty = TextView(act).apply {
+            text = T("没有匹配结果", "Nothing matches"); textSize = 13f; setTextColor(MUTED); gravity = Gravity.CENTER
+            setPadding(0, dp(30), 0, dp(30)); visibility = View.GONE
+        }
+        root.addView(empty)
+
+        // rows: parent items, plus children of the open parent
+        data class Row(val item: Item, val child: Boolean)
+        val rows = ArrayList<Row>()
+        var openItem: Item? = null
+        var query = ""
+
+        fun matches(it: Item, parts: List<String>): Boolean {
+            if (parts.isEmpty()) return true
+            val hay = (it.title + " " + it.subtitle + " " + it.keywords).lowercase()
+            return parts.all { p -> hay.contains(p) }
+        }
+
+        val adapter = object : BaseAdapter() {
+            override fun getCount() = rows.size
+            override fun getItem(position: Int): Any = rows[position]
+            override fun getItemId(position: Int) = position.toLong()
+            override fun getView(position: Int, convertView: View?, parent: ViewGroup?): View {
+                val r = rows[position]
+                val it = r.item
+                val line = LinearLayout(act).apply {
+                    orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(if (r.child) 44 else 10), dp(9), dp(10), dp(9))
+                    background = if (it.selected) round(SEL, 12) else null
+                }
+                if (!r.child) {
+                    val badge = TextView(act).apply {
+                        text = it.badge; gravity = Gravity.CENTER
+                        val emoji = it.badge.codePointAt(0) > 0x2000
+                        textSize = if (emoji) 22f else 15f
+                        setTextColor(WHITE); setTypeface(typeface, Typeface.BOLD)
+                        background = if (emoji) null else round(CARD, 10, BORDER)
+                    }
+                    line.addView(badge, LinearLayout.LayoutParams(dp(38), dp(38)).apply { rightMargin = dp(12) })
+                }
+                val col = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
+                col.addView(TextView(act).apply {
+                    text = it.title; textSize = if (r.child) 14f else 15f
+                    setTextColor(if (it.selected) ACCENT_LIGHT else WHITE)
+                    if (it.selected) setTypeface(typeface, Typeface.BOLD)
+                })
+                if (it.subtitle.isNotEmpty()) col.addView(TextView(act).apply {
+                    text = it.subtitle; textSize = 12f; setTextColor(MUTED)
+                })
+                line.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                val tail = when {
+                    it.selected && it.children.isEmpty() -> "✓"
+                    it.children.isNotEmpty() -> if (openItem === it) "⌃" else "⌄"
+                    else -> ""
+                }
+                if (tail.isNotEmpty()) line.addView(TextView(act).apply {
+                    text = tail; textSize = 16f; setTextColor(if (it.selected) ACCENT else MUTED)
+                })
+                return line
+            }
+        }
+        list.adapter = adapter
+
+        rebuild = {
+            val parts = query.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
+            for ((i, tv) in chipViews.withIndex()) {
+                val on = chips[i] == chip
+                tv.setTextColor(if (on) Color.WHITE else MUTED)
+                tv.background = if (on) round(ACCENT, 16) else round(CARD, 16, BORDER)
+            }
+            rows.clear()
+            // While searching, chips don't filter: a search covers everything
+            val pool = items.filter { parts.isNotEmpty() || chip == null || chip == allChip || it.chip == null || it.chip == chip }
+            for (it in pool) {
+                val childHits = it.children.filter { c -> matches(c, parts) }
+                if (!matches(it, parts) && childHits.isEmpty()) continue
+                rows.add(Row(it, false))
+                val open = openItem === it || (parts.isNotEmpty() && childHits.isNotEmpty() && !matches(it, parts))
+                if (open) for (c in (if (matches(it, parts)) it.children else childHits)) rows.add(Row(c, true))
+            }
+            val parents = rows.count { !it.child }
+            countTv.text = T("$parents 项", "$parents shown")
+            empty.visibility = if (rows.isEmpty()) View.VISIBLE else View.GONE
+            adapter.notifyDataSetChanged()
+        }
+
+        list.setOnItemClickListener { _, _, position, _ ->
+            val r = rows[position]
+            if (!r.child && r.item.children.isNotEmpty()) {
+                // one carrier only: pick it straight away
+                if (r.item.children.size == 1) {
+                    r.item.children[0].onPick?.invoke(); dlg.dismiss(); return@setOnItemClickListener
+                }
+                openItem = if (openItem === r.item) null else r.item
+                rebuild()
+            } else {
+                r.item.onPick?.invoke()
+                dlg.dismiss()
+            }
+        }
+        search.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(s: Editable?) {
+                query = s?.toString().orEmpty()
+                clear.visibility = if (query.isEmpty()) View.GONE else View.VISIBLE
+                rebuild()
+            }
+        })
+
+        rebuild()
+        // scroll to the current pick
+        val selIdx = rows.indexOfFirst { it.item.selected }
+        if (selIdx > 2) list.setSelection(selIdx - 2)
+
+        dlg.setContentView(root)
+        dlg.window?.let { w ->
+            w.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            val h = (act.resources.displayMetrics.heightPixels * 0.9).toInt()
+            w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, h)
+            w.setGravity(Gravity.BOTTOM)
+            w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            w.setDimAmount(0.6f)
+            w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN)
+            try { w.attributes = w.attributes.apply { windowAnimations = android.R.style.Animation_InputMethod } } catch (_: Throwable) {}
+        }
+        dlg.show()
+    }
+}

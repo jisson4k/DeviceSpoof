@@ -83,4 +83,36 @@ class SystemWideTest {
         assertTrue(ua, ua.contains("Android 16; Pixel 10 Pro)"))
         assertTrue(ua.startsWith("Mozilla/5.0 (Linux;"))
     }
+
+    @Test fun flagsFromIso() {
+        assertEquals("\uD83C\uDDE9\uD83C\uDDFF", flagEmoji("dz"))
+        assertEquals("\uD83C\uDDFA\uD83C\uDDF8", flagEmoji("US"))
+    }
+
+    @Test fun everyModelHasHardwareFingerprint() {
+        val f = listOf(java.io.File("src/main/assets/models.json"), java.io.File("app/src/main/assets/models.json")).first { it.exists() }
+        val root = org.json.JSONObject(f.readText())
+        val brands = root.getJSONArray("brands")
+        var n = 0
+        for (i in 0 until brands.length()) {
+            val ms = brands.getJSONObject(i).getJSONArray("models")
+            for (j in 0 until ms.length()) {
+                val m = ms.getJSONObject(j)
+                for (k in listOf("socModel", "gpu", "screen", "density", "ramGb", "cores")) assertTrue(m.optString("name") + " " + k, m.optString(k).isNotEmpty())
+                assertTrue(Regex("\\d+x\\d+").matches(m.getString("screen")))
+                n++
+            }
+        }
+        assertTrue(n > 150)
+    }
+
+    @Test fun rootLiveScriptsSaveAndRestore() {
+        val a = RootProps.liveApplyScript(linkedMapOf("ro.product.model" to "Pixel 11 Pro", "ro.x" to "it's"))
+        assertTrue(a.contains("orig.conf"))
+        assertTrue(a.contains("-n 'ro.product.model' 'Pixel 11 Pro'"))
+        assertTrue(a.contains("'it'\\''s'"))
+        val r = RootProps.liveRestoreScript()
+        assertTrue(r.contains("orig.conf") && r.contains("rm -rf ${RootProps.MOD_DIR}"))
+        assertTrue(RootProps.propsFor(mapOf("soc_model" to "SM8750"))["ro.soc.model"] == "SM8750")
+    }
 }

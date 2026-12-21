@@ -47,6 +47,7 @@ android {
 
 dependencies {
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
     // LSPosed 现代 API（libxposed API 101），运行时由 LSPosed 框架提供
     compileOnly("io.github.libxposed:api:101.0.1")
     // 远程偏好服务：提供 io.github.libxposed.service.XposedProvider（authority = <包名>.XposedService）

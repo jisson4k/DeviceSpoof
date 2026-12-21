@@ -215,6 +215,7 @@ class MainActivity : Activity() {
             SpoofSchema.G_CELL2 -> v("cell2_tac").let { if (it.isEmpty()) "" else "TAC $it · CI ${v("cell2_ci")}" }
                 .ifEmpty { if (v("cell_tac").isNotEmpty()) T("跟随 SIM 1", "follows SIM 1") else "" }
             SpoofSchema.G_SYS -> listOf(v("timezone"), v("locale")).filter { it.isNotEmpty() }.joinToString(" · ")
+            SpoofSchema.G_HW -> listOf(v("soc_model"), v("gpu"), v("ram_gb").let { if (it.isEmpty()) "" else "$it GB" }).filter { it.isNotEmpty() }.joinToString(" · ")
             else -> ""
         }
         val count = if (on > 0) T("$on 项", "$on on") else off
@@ -284,7 +285,7 @@ class MainActivity : Activity() {
             randomAll()
             saveAll(T("已随机全部并保存", "Randomized and saved"))
         }, qp())
-        qRow.addView(smallButton(T("国家", "Country")) { randomCountry() }, qp())
+        qRow.addView(smallButton(T("国家", "Country")) { showCarrierDialog(0) }, qp())
         qRow.addView(smallButton(T("全关", "All off")) {
             for (r in rows.values) r.check.isChecked = false
             refreshHeader()
@@ -359,32 +360,81 @@ class MainActivity : Activity() {
     }
 
     /**
-     * System-wide model props through root (see [RootProps]). Only runs su when what would be
-     * written changed, so a plain Save doesn't ask for root every time.
+     * System-wide, applied live through root (see [RootProps]):
+     *  - SIM / carrier / tower changes: System UI restarts (~2 s) so the status bar re-reads both SIMs.
+     *  - Model / build changes: props are set in memory now and kept for real reboots; a 10-second
+     *    soft restart (zygote only) then lets every app read the new model. Cancellable.
+     * su only runs when what would change actually changed.
      */
     private fun syncRootProps(systemWide: Boolean, fields: Map<String, String>) {
         val props = if (systemWide) RootProps.propsFor(fields) else LinkedHashMap()
         val sig = props.entries.joinToString("\n") { "${it.key}=${it.value}" }.hashCode().toString()
         val last = prefs.getString("root_props_sig", null)
-        if (last == sig) return
-        if (last == null && props.isEmpty()) {
-            prefs.edit().putString("root_props_sig", sig).apply()
+        val carrierKeys = SpoofSchema.fields.filter { it.group in setOf(SpoofSchema.G_SIM, SpoofSchema.G_SIM2, SpoofSchema.G_CELL, SpoofSchema.G_CELL2) }.map { it.key }
+        val carrierSig = (if (systemWide) carrierKeys.joinToString("|") { fields[it].orEmpty() } else "off").hashCode().toString()
+        val lastCarrier = prefs.getString("carrier_sig", null)
+        val propsChanged = last != sig && !(last == null && props.isEmpty())
+        val carrierChanged = lastCarrier != null && lastCarrier != carrierSig
+        prefs.edit().putString("carrier_sig", carrierSig).apply()
+        if (!propsChanged) {
+            if (last == null) prefs.edit().putString("root_props_sig", sig).apply()
+            if (carrierChanged) Thread { RootProps.restartSystemUi() }.start()
             return
         }
         val version = try { packageManager.getPackageInfo(packageName, 0).versionName ?: "" } catch (_: Throwable) { "" }
         Thread {
             val r = RootProps.sync(if (systemWide) fields else null, version)
             runOnUiThread {
-                if (r.ok) prefs.edit().putString("root_props_sig", sig).apply()
-                val msg = when {
-                    !r.rooted -> T("未获得 Root：机型只在作用域应用里改变", "No root access: the model changes only in scoped apps")
-                    !r.ok -> T("Root 写入失败，请重试", "Root write failed; tap Save again")
-                    props.isEmpty() -> T("整机机型已移除，重启生效", "Phone-wide model removed; reboot to apply")
-                    else -> T("整机机型已就绪（${r.count} 项），重启生效", "Phone-wide model ready (${r.count} props); reboot to apply")
+                if (!r.rooted) {
+                    Toast.makeText(this, T("未获得 Root：机型只在作用域应用里改变", "No root access: the model changes only in scoped apps"), Toast.LENGTH_LONG).show()
+                    return@runOnUiThread
                 }
-                Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+                if (!r.ok) {
+                    Toast.makeText(this, T("Root 写入失败，请重试", "Root write failed; tap Save again"), Toast.LENGTH_LONG).show()
+                    return@runOnUiThread
+                }
+                prefs.edit().putString("root_props_sig", sig).apply()
+                confirmSoftRestart()
             }
         }.start()
+    }
+
+    /** 3-second countdown, then a soft restart (zygote only). Cancel keeps the change for the next restart. */
+    private fun confirmSoftRestart() {
+        val tv = TextView(this).apply {
+            textSize = 14f; setTextColor(WHITE); setPadding(dp(22), dp(12), dp(22), dp(4))
+        }
+        var left = 3
+        val dlg = AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle(T("应用新机型", "Applying new model"))
+            .setView(tv)
+            .setNegativeButton(T("稍后", "Later"), null)
+            .setPositiveButton(T("立即", "Now"), null)
+            .create()
+        val h = android.os.Handler(mainLooper)
+        var done = false
+        fun go() {
+            if (done) return
+            done = true
+            try { dlg.dismiss() } catch (_: Throwable) {}
+            Thread { RootProps.softRestart() }.start()
+        }
+        val tick = object : Runnable {
+            override fun run() {
+                if (done || !dlg.isShowing) return
+                tv.text = T("$left 秒后软重启（约 10 秒，信号会短暂重连）", "Soft restart in $left s (about 10 s, signal reconnects briefly)")
+                if (left <= 0) go() else { left--; h.postDelayed(this, 1000) }
+            }
+        }
+        dlg.setOnShowListener {
+            dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { go() }
+            dlg.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener {
+                done = true; dlg.dismiss()
+                toast(T("新机型将在下次重启时生效", "The new model applies at the next restart"))
+            }
+            h.post(tick)
+        }
+        dlg.show()
     }
 
     private fun refreshModeHints() {
@@ -417,8 +467,8 @@ class MainActivity : Activity() {
 
     private fun showHelp() {
         val msg = T(
-            "1. LSPosed 启用 Mirage。\n2. 全局模式：作用域勾选 系统框架、电话服务、设置、系统界面，授予 Mirage Root，打开开关，保存，重启。所有应用无需勾选。\n3. 单应用模式：关闭全局开关，在 LSPosed 勾选目标应用。\n4. 选机型 / 国家，点保存。\n5. 单独配置：点「配置」给某个应用单独的值。\n\n运营商网络与基带始终看到真实值。关闭全局并重启即恢复。",
-            "1. Enable Mirage in LSPosed.\n2. System-wide: scope System Framework, Phone, Settings and System UI, grant Mirage root, switch on, Save, reboot. No app ticks needed.\n3. Per app: switch off system-wide and tick apps in LSPosed.\n4. Pick a model and country, then Save.\n5. Own profile: tap Profile to give one app its own values.\n\nYour carrier and the modem always see the real values. Switch off and reboot to go back."
+            "1. LSPosed 启用 Mirage。\n2. 全局模式：作用域勾选 系统框架、电话服务、设置、系统界面，授予 Mirage Root，首次重启一次。之后开关和保存即时生效；更换机型会自动软重启约 10 秒。\n3. 单应用模式：关闭全局开关，在 LSPosed 勾选目标应用。\n4. 选机型 / 国家，点保存。\n5. 单独配置：点「配置」给某个应用单独的值。\n\n运营商网络与基带始终看到真实值。关闭全局并保存即恢复。",
+            "1. Enable Mirage in LSPosed.\n2. System-wide: scope System Framework, Phone, Settings and System UI, grant Mirage root, reboot once. After that the switch and every Save apply live; a model change does a 10-second soft restart.\n3. Per app: switch off system-wide and tick apps in LSPosed.\n4. Pick a model and country, then Save.\n5. Own profile: tap Profile to give one app its own values.\n\nYour carrier and the modem always see the real values. Switch off and Save to go back."
         )
         AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
             .setTitle(T("使用说明", "How it works"))
@@ -777,14 +827,18 @@ class MainActivity : Activity() {
     }
 
     private fun showLocaleDialog() {
-        val items = Presets.countries
-            .map { "${it.locale}  ·  ${it.name}" to "${it.locale} ${it.label} ${L10n.countryEn(it.iso)} ${it.iso}" }
-            .sortedBy { it.first.lowercase() }
-        showSearchSingleChoice(T("选择语言地区（自动匹配当地时区）", "Pick language/region (sets the local time zone)"), items) { idx ->
-            val display = items[idx].first
-            val tag = display.substringBefore("  ·").trim()
-            applyLocale(tag)
+        val cur = rows["locale"]?.edit?.text?.toString()?.trim().orEmpty()
+        val items = Presets.countries.sortedBy { it.name.lowercase() }.map { c ->
+            PickerSheet.Item(
+                badge = flagEmoji(c.iso),
+                title = c.name,
+                subtitle = "${c.locale} · ${c.timezone}",
+                keywords = "${c.locale} ${c.label} ${L10n.countryEn(c.iso)} ${c.iso}",
+                selected = c.locale == cur,
+                onPick = { applyLocale(c.locale) }
+            )
         }
+        PickerSheet(this).show(T("语言地区（自动匹配时区）", "Language & region (sets time zone)"), T("搜索", "Search"), items)
     }
 
     // ------------------------------------------------------------------ GPS 地图选点
@@ -1006,69 +1060,10 @@ class MainActivity : Activity() {
         items: List<Pair<String, String>>,
         onPick: (Int) -> Unit
     ) {
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(10), dp(20), 0)
+        val rows = items.mapIndexed { idx, (label, hay) ->
+            PickerSheet.Item(badge = label.take(1).uppercase(), title = label, keywords = hay, onPick = { onPick(idx) })
         }
-        val search = makeInput(T("输入关键字模糊搜索", "Type to search"))
-        val listView = ListView(this).apply {
-            divider = null
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(360))
-        }
-        box.addView(search)
-        box.addView(listView, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, dp(360)
-        ).apply { topMargin = dp(8) })
-
-        val filtered = ArrayList<Pair<String, String>>(items)
-        val adapter = object : BaseAdapter() {
-            override fun getCount(): Int = filtered.size
-            override fun getItem(position: Int): Any = filtered[position]
-            override fun getItemId(position: Int): Long = position.toLong()
-            override fun getView(position: Int, convertView: View?, parent: ViewGroup?): View {
-                val tv = convertView as? TextView ?: TextView(this@MainActivity).apply {
-                    textSize = 15f
-                    setTextColor(WHITE)
-                    setPadding(dp(6), dp(14), dp(6), dp(14))
-                }
-                tv.text = filtered[position].first
-                return tv
-            }
-        }
-        listView.adapter = adapter
-
-        search.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-            override fun afterTextChanged(s: Editable?) {
-                val q = s?.toString()?.trim()?.lowercase().orEmpty()
-                filtered.clear()
-                if (q.isEmpty()) {
-                    filtered.addAll(items)
-                } else {
-                    val parts = q.split(Regex("\\s+")).filter { it.isNotEmpty() }
-                    for (item in items) {
-                        val hay = (item.first + " " + item.second).lowercase()
-                        if (parts.all { hay.contains(it) }) filtered.add(item)
-                    }
-                }
-                adapter.notifyDataSetChanged()
-            }
-        })
-
-        val dlg = AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-            .setTitle(title)
-            .setView(box)
-            .setNegativeButton(T("取消", "Cancel"), null)
-            .create()
-
-        listView.setOnItemClickListener { _, _, position, _ ->
-            val picked = filtered[position]
-            val originalIndex = items.indexOf(picked)
-            if (originalIndex >= 0) onPick(originalIndex)
-            dlg.dismiss()
-        }
-        dlg.show()
+        PickerSheet(this).show(title, T("搜索", "Search"), rows)
     }
 
     // ------------------------------------------------------------------ 机型 / 随机
@@ -1083,6 +1078,10 @@ class MainActivity : Activity() {
                 rows[k]?.check?.isChecked = false
             }
         }
+        // identifiers that belong to this brand (IMEI TAC, serial format)
+        setField("imei", Gen.imeiFor(preset.brand))
+        setField("imei2", Gen.imeiFor(preset.brand))
+        setField("serial", Gen.serialFor(preset.brand))
         refreshHeader()
     }
 
@@ -1092,164 +1091,42 @@ class MainActivity : Activity() {
      */
     private fun showModelDialog() {
         val groups = Presets.groups(this)
-        val total = groups.sumOf { it.models.size }
         if (groups.isEmpty()) {
             toast(T("机型库读取失败，请重新安装应用", "Couldn't read the model library; please reinstall the app"))
             return
         }
-
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(10), dp(20), 0)
-        }
-        val search = makeInput(T("模糊搜索：品牌 / 机型名 / 型号代码 / 设备代号", "Search: brand / name / model code / codename"))
-        box.addView(search)
-
-        fun sectionLabel(t: String) = TextView(this).apply {
-            text = t
-            textSize = 12f
-            setTextColor(MUTED)
-            setPadding(dp(2), dp(8), 0, dp(4))
-        }
-
-        box.addView(sectionLabel(T("品牌", "Brands")))
-        val brandList = ListView(this).apply {
-            divider = null
-            background = rounded(INPUT_BG, 8, BORDER)
-        }
-        box.addView(brandList, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(136)))
-
-        box.addView(sectionLabel(T("型号（点击直接应用）", "Models (tap to apply)")))
-        val modelList = ListView(this).apply {
-            divider = null
-            background = rounded(INPUT_BG, 8, BORDER)
-        }
-        box.addView(modelList, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(250)).apply {
-            bottomMargin = dp(4)
-        })
-
-        var query = ""
-        var selBrand = 0
-        val shownBrands = ArrayList<Int>()
-        val shownModels = ArrayList<ModelPreset>()
-
-        fun hayModel(m: ModelPreset): String =
-            listOf(m.name, m.model, m.device, m.product, m.brand, m.manufacturer, "android" + m.release).joinToString(" ").lowercase()
-
-        fun hayBrand(g: Presets.ModelGroup): String = (g.name + " " + g.en + " " + g.id).lowercase()
-
-        val brandAdapter = object : BaseAdapter() {
-            override fun getCount(): Int = shownBrands.size
-            override fun getItem(position: Int): Any = shownBrands[position]
-            override fun getItemId(position: Int): Long = shownBrands[position].toLong()
-            override fun getView(position: Int, convertView: View?, parent: ViewGroup?): View {
-                val idx = shownBrands[position]
-                val g = groups[idx]
-                val selected = idx == selBrand
-                val tv = TextView(this@MainActivity).apply {
-                    text = T("${g.name}  ${g.en}  ·  ${g.models.size} 款", "${g.en}  ·  ${g.models.size} models")
-                    textSize = 14f
-                    setTextColor(if (selected) ACCENT_LIGHT else WHITE)
-                    if (selected) setTypeface(typeface, Typeface.BOLD)
-                    setPadding(dp(12), dp(9), dp(12), dp(9))
-                    background = if (selected) rounded(Color.parseColor("#22304A"), 8) else null
-                }
-                return tv
-            }
-        }
-        brandList.adapter = brandAdapter
-
-        val modelAdapter = object : BaseAdapter() {
-            override fun getCount(): Int = shownModels.size
-            override fun getItem(position: Int): Any = shownModels[position]
-            override fun getItemId(position: Int): Long = position.toLong()
-            override fun getView(position: Int, convertView: View?, parent: ViewGroup?): View {
-                val m = shownModels[position]
-                val col = LinearLayout(this@MainActivity).apply {
-                    orientation = LinearLayout.VERTICAL
-                    setPadding(dp(12), dp(8), dp(12), dp(8))
-                }
-                col.addView(TextView(this@MainActivity).apply {
-                    text = if (m.name == m.model) m.model else T("${m.name}（${m.model}）", "${m.name} (${m.model})")
-                    textSize = 15f
-                    setTextColor(WHITE)
-                })
-                val sub = buildString {
-                    append(m.brand).append(" · ").append(m.device)
-                    if (m.release.isNotEmpty()) append(if (m.isApple) " · iOS " else " · Android ").append(m.release)
-                }
-                col.addView(TextView(this@MainActivity).apply {
-                    text = sub
-                    textSize = 11f
-                    setTextColor(MUTED)
-                })
-                return col
-            }
-        }
-        modelList.adapter = modelAdapter
-
-        fun rebuild() {
-            val q = query.trim().lowercase()
-            val parts = if (q.isEmpty()) emptyList() else q.split(Regex("\\s+")).filter { it.isNotEmpty() }
-            shownBrands.clear()
-            if (parts.isEmpty()) {
-                for (i in groups.indices) shownBrands.add(i)
-            } else {
-                for (i in groups.indices) {
-                    val g = groups[i]
-                    val hitBrand = parts.all { hayBrand(g).contains(it) }
-                    val hitModel = g.models.any { m -> val h = hayModel(m); parts.all { h.contains(it) } }
-                    if (hitBrand || hitModel) shownBrands.add(i)
-                }
-            }
-            if (shownBrands.isEmpty()) {
-                selBrand = -1
-            } else if (!shownBrands.contains(selBrand)) {
-                selBrand = shownBrands[0]
-            }
-            shownModels.clear()
-            if (selBrand >= 0) {
-                for (m in groups[selBrand].models) {
-                    if (parts.isEmpty()) {
-                        shownModels.add(m)
-                    } else {
-                        val h = hayModel(m)
-                        // 品牌名命中时显示该品牌全部型号；否则只显示命中关键字的型号
-                        if (parts.all { h.contains(it) } || parts.all { hayBrand(groups[selBrand]).contains(it) }) shownModels.add(m)
+        val curModel = rows["model"]?.edit?.text?.toString()?.trim().orEmpty()
+        val curDevice = rows["device"]?.edit?.text?.toString()?.trim().orEmpty()
+        val all = T("全部", "All")
+        val items = ArrayList<PickerSheet.Item>()
+        var curChip: String? = null
+        for (g in groups) {
+            val chipName = T(g.name, g.en)
+            for (m in g.models) {
+                val sel = m.model == curModel && m.device == curDevice
+                if (sel) curChip = chipName
+                val os = if (m.release.isEmpty()) "" else (if (m.isApple) " · iOS " else " · Android ") + m.release
+                val hw = listOf(m.socModel, m.ramGb.let { if (it.isEmpty()) "" else "${it} GB" }).filter { it.isNotEmpty() }.joinToString(" · ")
+                items.add(PickerSheet.Item(
+                    badge = g.en.take(1).uppercase(),
+                    title = m.name,
+                    subtitle = listOf(m.model.takeIf { it != m.name } ?: m.device, hw).filter { it.isNotEmpty() }.joinToString(" · ") + os,
+                    keywords = listOf(m.model, m.device, m.product, m.brand, m.manufacturer, g.name, g.en, m.socModel, m.gpu).joinToString(" "),
+                    chip = chipName,
+                    selected = sel,
+                    onPick = {
+                        applyModel(m)
+                        toast(T("已选择 ${m.name}", "${m.name} ready · tap Save"))
                     }
-                }
+                ))
             }
-            brandAdapter.notifyDataSetChanged()
-            modelAdapter.notifyDataSetChanged()
         }
-
-        val dlg = AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-            .setTitle(T("选择机型（${groups.size} 个品牌 · $total 款）", "Pick model (${groups.size} brands · $total models)"))
-            .setView(box)
-            .setNegativeButton(T("取消", "Cancel"), null)
-            .create()
-
-        search.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-            override fun afterTextChanged(s: Editable?) {
-                query = s?.toString().orEmpty()
-                rebuild()
-            }
-        })
-        brandList.setOnItemClickListener { _, _, position, _ ->
-            selBrand = shownBrands[position]
-            rebuild()
-        }
-        modelList.setOnItemClickListener { _, _, position, _ ->
-            val m = shownModels[position]
-            applyModel(m)
-            dlg.dismiss()
-            toast(T("已填充 ${m.name}（${m.model}），点「保存并应用」生效", "Filled ${m.name} (${m.model}); tap «Save & apply» to apply"))
-        }
-
-        rebuild()
-        dlg.show()
+        val chips = listOf(all) + groups.map { T(it.name, it.en) }
+        PickerSheet(this).show(
+            T("选择机型", "Pick model"),
+            T("搜索品牌 / 机型 / 型号 / 芯片", "Search brand, model, code or chip"),
+            items, chips, curChip ?: all, all
+        )
     }
 
     /** 随机全部：随机机型 + 随机设备标识 + 当前国家下重新随机号码 */
@@ -1273,12 +1150,9 @@ class MainActivity : Activity() {
         setField("wifi_ssid", Rand.ssid())
         setField("bt_mac", Rand.mac())
 
-        // 国家保持当前选择；未选择时随机一个国家
-        val country = currentCountry() ?: Presets.countries.random()
-        fillMobile(country)
-        // SIM 2 (physical or eSIM): new identity in its own country, or SIM 1's when it has none
-        val c2 = Presets.byIso(rows["sim2_country"]?.edit?.text?.toString()?.trim()?.lowercase().orEmpty()) ?: country
-        fillSim(2, c2, c2.operators.getOrNull(if (c2 === country) 1 else 0) ?: c2.operators.firstOrNull())
+        // Random = everything: a new country with both SIMs, towers, EID, time zone, language, GPS
+        val country = Presets.countries.random()
+        applyCountry(country, country.operators.randomOrNull())
         refreshHeader()
     }
 
@@ -1331,30 +1205,52 @@ class MainActivity : Activity() {
     }
 
     /** Country list, then that country's carriers, for SIM [slot]. */
+    /**
+     * Country sheet with flags. [slot] 0 = the whole country (both SIMs, towers, EID, time zone,
+     * language, GPS, Wi-Fi); 1 or 2 = only that SIM. Countries with several carriers open them inline.
+     */
     private fun showCarrierDialog(slot: Int) {
-        val list = Presets.countries.sortedBy { it.name.lowercase() }
-        val items = list.map { c ->
-            "${c.name}  ·  ${c.operators.size} " + T("个运营商", if (c.operators.size == 1) "carrier" else "carriers") to
-                "${c.label} ${L10n.countryEn(c.iso)} ${c.iso} ${c.operators.joinToString(" ") { it.second }}"
-        }
-        showSearchSingleChoice(T("SIM $slot：选择国家/地区", "SIM $slot: choose country"), items) { idx ->
-            val c = list[idx]
+        val curIso = rows[if (slot == 2) "sim2_country" else "sim_country"]?.edit?.text?.toString()?.trim()?.lowercase().orEmpty()
+        val curOp = rows[if (slot == 2) "sim2_operator" else "sim_operator"]?.edit?.text?.toString()?.trim().orEmpty()
+        val items = Presets.countries.sortedBy { it.name.lowercase() }.map { c ->
             val ops = c.operators
-            val applyOp = { op: Pair<String, String> ->
-                if (slot == 1) fillMobile(c, op) else fillSim(2, c, op)
+            val pick = { op: Pair<String, String> ->
+                when (slot) {
+                    0 -> applyCountry(c, op)
+                    1 -> fillMobile(c, op)
+                    else -> fillSim(2, c, op)
+                }
                 refreshHeader()
-                toast(T("SIM $slot 已设为 ${c.name} · ${op.second}，点「保存并应用」生效", "SIM $slot set to ${c.name} · ${op.second}; tap «Save & apply»"))
+                toast(T("${c.name} · ${op.second}，记得保存", "${c.name} · ${op.second} ready · tap Save"))
             }
-            if (ops.size == 1) {
-                applyOp(ops[0])
-            } else {
-                AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                    .setTitle(T("${c.name}：选择运营商", "${c.name}: choose carrier"))
-                    .setItems(ops.map { "${it.second}  (${it.first})" }.toTypedArray()) { _, w -> applyOp(ops[w]) }
-                    .setNegativeButton(T("取消", "Cancel"), null)
-                    .show()
+            val children = ops.map { op ->
+                PickerSheet.Item(badge = "", title = op.second, subtitle = op.first,
+                    keywords = op.first, selected = c.iso == curIso && op.first == curOp, onPick = { pick(op) })
             }
+            PickerSheet.Item(
+                badge = flagEmoji(c.iso),
+                title = c.name,
+                subtitle = "+${c.callingCode} · " + if (ops.size == 1) ops[0].second else T("${ops.size} 个运营商", "${ops.size} carriers"),
+                keywords = "${c.label} ${L10n.countryEn(c.iso)} ${c.iso} ${c.timezone} " + ops.joinToString(" ") { it.second + " " + it.first },
+                selected = c.iso == curIso,
+                children = children
+            )
         }
+        val title = when (slot) {
+            0 -> T("选择国家", "Choose country")
+            else -> T("SIM $slot：国家 / 运营商", "SIM $slot: country & carrier")
+        }
+        PickerSheet(this).show(title, T("搜索国家 / 运营商 / 代码", "Search country, carrier or code"), items)
+    }
+
+    /** Whole country: SIM 1 = [op1], SIM 2 = the next carrier, towers for both, EID, tz, language, GPS, Wi-Fi name. */
+    private fun applyCountry(c: CountryProfile, op1: Pair<String, String>? = null) {
+        val first = op1 ?: c.operators.firstOrNull()
+        fillMobile(c, first)
+        val second = c.operators.firstOrNull { it != first } ?: first
+        fillSim(2, c, second)
+        setField("wifi_ssid", Rand.ssid())
+        setField("wifi_bssid", Rand.mac())
     }
 
     private fun fmtCoord(v: Double): String = String.format(java.util.Locale.US, "%.6f", v)

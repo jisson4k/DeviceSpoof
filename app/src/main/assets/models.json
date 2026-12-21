@@ -22,7 +22,14 @@
      "fingerprint": "Apple/iPhone18,2/iPhone18,2:26.2/23C55/23C55:user/release-keys",
      "release": "26.2",
      "userAgent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.2 Mobile/15E148 Safari/604.1",
-     "deviceName": "iPhone"
+     "deviceName": "iPhone",
+     "socManufacturer": "Apple",
+     "socModel": "A19 Pro",
+     "gpu": "Apple GPU",
+     "screen": "1320x2868",
+     "density": "3",
+     "ramGb": "12",
+     "cores": "6"
     },
     {
      "name": "iPhone 17 Pro",
@@ -39,7 +46,14 @@
      "fingerprint": "Apple/iPhone18,1/iPhone18,1:26.2/23C55/23C55:user/release-keys",
      "release": "26.2",
      "userAgent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.2 Mobile/15E148 Safari/604.1",
-     "deviceName": "iPhone"
+     "deviceName": "iPhone",
+     "socManufacturer": "Apple",
+     "socModel": "A19 Pro",
+     "gpu": "Apple GPU",
+     "screen": "1206x2622",
+     "density": "3",
+     "ramGb": "12",
+     "cores": "6"
     },
     {
      "name": "iPhone Air",
@@ -56,7 +70,14 @@
      "fingerprint": "Apple/iPhone18,4/iPhone18,4:26.2/23C55/23C55:user/release-keys",
      "release": "26.2",
      "userAgent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.2 Mobile/15E148 Safari/604.1",
-     "deviceName": "iPhone"
+     "deviceName": "iPhone",
+     "socManufacturer": "Apple",
+     "socModel": "A19 Pro",
+     "gpu": "Apple GPU",
+     "screen": "1260x2736",
+     "density": "3",
+     "ramGb": "12",
+     "cores": "6"
     },
     {
      "name": "iPhone 17",
@@ -73,7 +94,14 @@
      "fingerprint": "Apple/iPhone18,3/iPhone18,3:26.2/23C55/23C55:user/release-keys",
      "release": "26.2",
      "userAgent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.2 Mobile/15E148 Safari/604.1",
-     "deviceName": "iPhone"
+     "deviceName": "iPhone",
+     "socManufacturer": "Apple",
+     "socModel": "A19",
+     "gpu": "Apple GPU",
+     "screen": "1206x2622",
+     "density": "3",
+     "ramGb": "8",
+     "cores": "6"
     },
     {
      "name": "iPhone 16e",
@@ -90,7 +118,14 @@
      "fingerprint": "Apple/iPhone17,5/iPhone17,5:26.2/23C55/23C55:user/release-keys",
      "release": "26.2",
      "userAgent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.2 Mobile/15E148 Safari/604.1",
-     "deviceName": "iPhone"
+     "deviceName": "iPhone",
+     "socManufacturer": "Apple",
+     "socModel": "A18",
+     "gpu": "Apple GPU",
+     "screen": "1170x2532",
+     "density": "3",
+     "ramGb": "8",
+     "cores": "6"
     },
     {
      "name": "iPhone 16 Pro Max",
@@ -107,7 +142,14 @@
      "fingerprint": "Apple/iPhone17,2/iPhone17,2:26.2/23C55/23C55:user/release-keys",
      "release": "26.2",
      "userAgent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.2 Mobile/15E148 Safari/604.1",
-     "deviceName": "iPhone"
+     "deviceName": "iPhone",
+     "socManufacturer": "Apple",
+     "socModel": "A18 Pro",
+     "gpu": "Apple GPU",
+     "screen": "1320x2868",
+     "density": "3",
+     "ramGb": "8",
+     "cores": "6"
     },
     {
      "name": "iPhone 16 Pro",
@@ -124,7 +166,14 @@
      "fingerprint": "Apple/iPhone17,1/iPhone17,1:26.2/23C55/23C55:user/release-keys",
      "release": "26.2",
      "userAgent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.2 Mobile/15E148 Safari/604.1",
-     "deviceName": "iPhone"
+     "deviceName": "iPhone",
+     "socManufacturer": "Apple",
+     "socModel": "A18 Pro",
+     "gpu": "Apple GPU",
+     "screen": "1206x2622",
+     "density": "3",
+     "ramGb": "8",
+     "cores": "6"
     },
     {
      "name": "iPhone 16 Plus",
@@ -141,7 +190,14 @@
      "fingerprint": "Apple/iPhone17,4/iPhone17,4:26.2/23C55/23C55:user/release-keys",
      "release": "26.2",
      "userAgent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.2 Mobile/15E148 Safari/604.1",
-     "deviceName": "iPhone"
+     "deviceName": "iPhone",
+     "socManufacturer": "Apple",
+     "socModel": "A18",
+     "gpu": "Apple GPU",
+     "screen": "1290x2796",
+     "density": "3",
+     "ramGb": "8",
+     "cores": "6"
     },
     {
      "name": "iPhone 16",
@@ -158,7 +214,14 @@
      "fingerprint": "Apple/iPhone17,3/iPhone17,3:26.2/23C55/23C55:user/release-keys",
      "release": "26.2",
      "userAgent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.2 Mobile/15E148 Safari/604.1",
-     "deviceName": "iPhone"
+     "deviceName": "iPhone",
+     "socManufacturer": "Apple",
+     "socModel": "A18",
+     "gpu": "Apple GPU",
+     "screen": "1179x2556",
+     "density": "3",
+     "ramGb": "8",
+     "cores": "6"
     },
     {
      "name": "iPhone 15 Pro Max",
@@ -175,7 +238,14 @@
      "fingerprint": "Apple/iPhone16,2/iPhone16,2:26.2/23C55/23C55:user/release-keys",
      "release": "26.2",
      "userAgent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.2 Mobile/15E148 Safari/604.1",
-     "deviceName": "iPhone"
+     "deviceName": "iPhone",
+     "socManufacturer": "Apple",
+     "socModel": "A17 Pro",
+     "gpu": "Apple GPU",
+     "screen": "1290x2796",
+     "density": "3",
+     "ramGb": "8",
+     "cores": "6"
     },
     {
      "name": "iPhone 15 Pro",
@@ -192,7 +262,14 @@
      "fingerprint": "Apple/iPhone16,1/iPhone16,1:26.2/23C55/23C55:user/release-keys",
      "release": "26.2",
      "userAgent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.2 Mobile/15E148 Safari/604.1",
-     "deviceName": "iPhone"
+     "deviceName": "iPhone",
+     "socManufacturer": "Apple",
+     "socModel": "A17 Pro",
+     "gpu": "Apple GPU",
+     "screen": "1179x2556",
+     "density": "3",
+     "ramGb": "8",
+     "cores": "6"
     }
    ]
   },
@@ -215,7 +292,14 @@
      "bootloader": "S938BXXUCZZI4",
      "fingerprint": "samsung/pa3qxxx/pa3q:17/CP2A.260605.016/S938BXXUCZZI4_OXMCZZI4:user/release-keys",
      "release": "17",
-     "deviceName": "Galaxy S25 Ultra"
+     "deviceName": "Galaxy S25 Ultra",
+     "socManufacturer": "QTI",
+     "socModel": "SM8750",
+     "gpu": "Adreno (TM) 830",
+     "screen": "1080x2340",
+     "density": "2.625",
+     "ramGb": "12",
+     "cores": "8"
     },
     {
      "name": "Galaxy S25 Ultra (KR)",
@@ -231,7 +315,14 @@
      "bootloader": "S938NKSUACZF1",
      "fingerprint": "samsung/pa3qksx/pa3q:16/BP4A.251205.006/S938NKSUACZF1_OKRACZF1:user/release-keys",
      "release": "16",
-     "deviceName": "Galaxy S25 Ultra (KR)"
+     "deviceName": "Galaxy S25 Ultra (KR)",
+     "socManufacturer": "QTI",
+     "socModel": "SM8750",
+     "gpu": "Adreno (TM) 830",
+     "screen": "1080x2340",
+     "density": "2.625",
+     "ramGb": "12",
+     "cores": "8"
     },
     {
      "name": "Galaxy S25 Ultra (CN)",
@@ -247,7 +338,14 @@
      "bootloader": "S9380ZHUBCZF1",
      "fingerprint": "samsung/pa3qzhx/pa3q:16/BP4A.251205.006/S9380ZHUBCZF1_OZSBCZF1:user/release-keys",
      "release": "16",
-     "deviceName": "Galaxy S25 Ultra (CN)"
+     "deviceName": "Galaxy S25 Ultra (CN)",
+     "socManufacturer": "QTI",
+     "socModel": "SM8750",
+     "gpu": "Adreno (TM) 830",
+     "screen": "1080x2340",
+     "density": "2.625",
+     "ramGb": "12",
+     "cores": "8"
     },
     {
      "name": "Galaxy S25",
@@ -263,7 +361,14 @@
      "bootloader": "S931BXXUCZZI4",
      "fingerprint": "samsung/pa1qxeea/pa1q:17/CP2A.260605.016/S931BXXUCZZI4_OXMCZZI4:user/release-keys",
      "release": "17",
-     "deviceName": "Galaxy S25"
+     "deviceName": "Galaxy S25",
+     "socManufacturer": "QTI",
+     "socModel": "SM8750",
+     "gpu": "Adreno (TM) 830",
+     "screen": "1080x2340",
+     "density": "2.625",
+     "ramGb": "12",
+     "cores": "8"
     },
     {
      "name": "Galaxy S25 Edge",
@@ -279,7 +384,14 @@
      "bootloader": "S937BXXU8CZF1",
      "fingerprint": "samsung/psqxeea/psq:16/BP4A.251205.006/S937BXXU8CZF1_OXM8CZF1:user/release-keys",
      "release": "16",
-     "deviceName": "Galaxy S25 Edge"
+     "deviceName": "Galaxy S25 Edge",
+     "socManufacturer": "QTI",
+     "socModel": "SM8750",
+     "gpu": "Adreno (TM) 830",
+     "screen": "1080x2340",
+     "density": "2.625",
+     "ramGb": "12",
+     "cores": "8"
     },
     {
      "name": "Galaxy S24 Ultra",
@@ -295,7 +407,14 @@
      "bootloader": "S928BXXS6DZF2",
      "fingerprint": "samsung/e3qxxx/e3q:16/BP4A.251205.006/S928BXXS6DZF2:user/release-keys",
      "release": "16",
-     "deviceName": "Galaxy S24 Ultra"
+     "deviceName": "Galaxy S24 Ultra",
+     "socManufacturer": "QTI",
+     "socModel": "SM8650",
+     "gpu": "Adreno (TM) 750",
+     "screen": "1080x2340",
+     "density": "2.625",
+     "ramGb": "12",
+     "cores": "8"
     },
     {
      "name": "Galaxy S24 Ultra (US)",
@@ -311,7 +430,14 @@
      "bootloader": "S928USQS6DZF2",
      "fingerprint": "samsung/e3quew/e3q:16/BP4A.251205.006/S928USQS6DZF2:user/release-keys",
      "release": "16",
-     "deviceName": "Galaxy S24 Ultra (US)"
+     "deviceName": "Galaxy S24 Ultra (US)",
+     "socManufacturer": "QTI",
+     "socModel": "SM8650",
+     "gpu": "Adreno (TM) 750",
+     "screen": "1080x2340",
+     "density": "2.625",
+     "ramGb": "12",
+     "cores": "8"
     },
     {
      "name": "Galaxy A56 5G",
@@ -327,7 +453,14 @@
      "bootloader": "A566EXXSCCZG6",
      "fingerprint": "samsung/a56xnsxx/a56x:16/BP4A.251205.006/A566EXXSCCZG6_OXECCZG6:user/release-keys",
      "release": "16",
-     "deviceName": "Galaxy A56 5G"
+     "deviceName": "Galaxy A56 5G",
+     "socManufacturer": "Samsung",
+     "socModel": "s5e8855",
+     "gpu": "Samsung Xclipse 540",
+     "screen": "1080x2340",
+     "density": "2.625",
+     "ramGb": "8",
+     "cores": "8"
     },
     {
      "name": "Galaxy A36 5G",
@@ -343,7 +476,14 @@
      "bootloader": "A366WVLS3AYG1",
      "fingerprint": "samsung/a36xqcs/a36xq:15/AP3A.240905.015.A2/A366WVLS3AYG1_OYV3AYG1:user/release-keys",
      "release": "15",
-     "deviceName": "Galaxy A36 5G"
+     "deviceName": "Galaxy A36 5G",
+     "socManufacturer": "QTI",
+     "socModel": "SM6475",
+     "gpu": "Adreno (TM) 710",
+     "screen": "1080x2340",
+     "density": "2.625",
+     "ramGb": "6",
+     "cores": "8"
     },
     {
      "name": "Galaxy A54 5G",
@@ -358,7 +498,14 @@
      "buildId": "TP1A.220624.014",
      "bootloader": "",
      "release": "13",
-     "fingerprint": "samsung/a54xskt/essi:13/TP1A.220624.014/A546SKSU1AWE2:user/release-keys"
+     "fingerprint": "samsung/a54xskt/essi:13/TP1A.220624.014/A546SKSU1AWE2:user/release-keys",
+     "socManufacturer": "Samsung",
+     "socModel": "s5e8835",
+     "gpu": "Mali-G68",
+     "screen": "1080x2340",
+     "density": "2.625",
+     "ramGb": "8",
+     "cores": "8"
     },
     {
      "name": "Galaxy A50s",
@@ -373,7 +520,14 @@
      "buildId": "RP1A.200720.012",
      "bootloader": "",
      "release": "11",
-     "fingerprint": "samsung/a50sxx/a50s:11/RP1A.200720.012/A507FNXXS7DWD1:user/release-keys"
+     "fingerprint": "samsung/a50sxx/a50s:11/RP1A.200720.012/A507FNXXS7DWD1:user/release-keys",
+     "socManufacturer": "Samsung",
+     "socModel": "exynos9611",
+     "gpu": "Mali-G72",
+     "screen": "1080x2340",
+     "density": "2.625",
+     "ramGb": "4",
+     "cores": "8"
     },
     {
      "name": "Galaxy A20e",
@@ -388,7 +542,14 @@
      "buildId": "RP1A.200720.012",
      "bootloader": "",
      "release": "11",
-     "fingerprint": "samsung/a20ektt/a20e:11/RP1A.200720.012/A202KKKS8CWA1:user/release-keys"
+     "fingerprint": "samsung/a20ektt/a20e:11/RP1A.200720.012/A202KKKS8CWA1:user/release-keys",
+     "socManufacturer": "Samsung",
+     "socModel": "exynos7884",
+     "gpu": "Mali-G71",
+     "screen": "720x1560",
+     "density": "2",
+     "ramGb": "3",
+     "cores": "8"
     },
     {
      "name": "Galaxy M32",
@@ -403,7 +564,14 @@
      "buildId": "RP1A.200720.012",
      "bootloader": "",
      "release": "11",
-     "fingerprint": "samsung/m32dd/m32:11/RP1A.200720.012/M325FXXU3AUK1:user/release-keys"
+     "fingerprint": "samsung/m32dd/m32:11/RP1A.200720.012/M325FXXU3AUK1:user/release-keys",
+     "socManufacturer": "Mediatek",
+     "socModel": "MT6769V",
+     "gpu": "Mali-G52 MC2",
+     "screen": "1080x2400",
+     "density": "2.625",
+     "ramGb": "6",
+     "cores": "8"
     },
     {
      "name": "Galaxy S10+",
@@ -418,7 +586,14 @@
      "buildId": "RP1A.200720.012",
      "bootloader": "",
      "release": "11",
-     "fingerprint": "samsung/beyond2ltexx/beyond2:11/RP1A.200720.012/G975FXXSBFUF3:user/release-keys"
+     "fingerprint": "samsung/beyond2ltexx/beyond2:11/RP1A.200720.012/G975FXXSBFUF3:user/release-keys",
+     "socManufacturer": "Samsung",
+     "socModel": "exynos9820",
+     "gpu": "Mali-G76",
+     "screen": "1080x2280",
+     "density": "2.625",
+     "ramGb": "8",
+     "cores": "8"
     },
     {
      "name": "Galaxy A52",
@@ -433,7 +608,14 @@
      "buildId": "RP1A.200720.012",
      "bootloader": "",
      "release": "11",
-     "fingerprint": "samsung/a52qnsxx/a52q:11/RP1A.200720.012/A525FXXU2AUF3:user/release-keys"
+     "fingerprint": "samsung/a52qnsxx/a52q:11/RP1A.200720.012/A525FXXU2AUF3:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "SM7125",
+     "gpu": "Adreno (TM) 618",
+     "screen": "1080x2400",
+     "density": "2.625",
+     "ramGb": "6",
+     "cores": "8"
     },
     {
      "name": "Galaxy S9+",
@@ -448,7 +630,14 @@
      "buildId": "QP1A.190711.020",
      "bootloader": "",
      "release": "10",
-     "fingerprint": "samsung/star2qltezh/star2qltechn:10/QP1A.190711.020/G9650ZHS7FUA1:user/release-keys"
+     "fingerprint": "samsung/star2qltezh/star2qltechn:10/QP1A.190711.020/G9650ZHS7FUA1:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "SDM845",
+     "gpu": "Adreno (TM) 630",
+     "screen": "1080x2220",
+     "density": "2.625",
+     "ramGb": "6",
+     "cores": "8"
     },
     {
      "name": "Galaxy A71",
@@ -463,7 +652,14 @@
      "buildId": "QP1A.190711.020",
      "bootloader": "",
      "release": "10",
-     "fingerprint": "samsung/a71naxx/a71:10/QP1A.190711.020/A715FXXU3ATK1:user/release-keys"
+     "fingerprint": "samsung/a71naxx/a71:10/QP1A.190711.020/A715FXXU3ATK1:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "SM7150",
+     "gpu": "Adreno (TM) 618",
+     "screen": "1080x2400",
+     "density": "2.625",
+     "ramGb": "6",
+     "cores": "8"
     },
     {
      "name": "Galaxy J6+",
@@ -478,7 +674,14 @@
      "buildId": "QP1A.190711.020",
      "bootloader": "",
      "release": "10",
-     "fingerprint": "samsung/j6primelteub/j6primelte:10/QP1A.190711.020/J610GUBU4CTI1:user/release-keys"
+     "fingerprint": "samsung/j6primelteub/j6primelte:10/QP1A.190711.020/J610GUBU4CTI1:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "SDM450",
+     "gpu": "Adreno (TM) 506",
+     "screen": "720x1480",
+     "density": "2",
+     "ramGb": "3",
+     "cores": "8"
     },
     {
      "name": "Galaxy S20 Ultra 5G",
@@ -493,7 +696,14 @@
      "buildId": "QP1A.190711.020",
      "bootloader": "",
      "release": "10",
-     "fingerprint": "samsung/z3sxxx/z3s:10/QP1A.190711.020/G988BXXU1ATCT:user/release-keys"
+     "fingerprint": "samsung/z3sxxx/z3s:10/QP1A.190711.020/G988BXXU1ATCT:user/release-keys",
+     "socManufacturer": "Samsung",
+     "socModel": "exynos990",
+     "gpu": "Mali-G77",
+     "screen": "1080x2400",
+     "density": "2.625",
+     "ramGb": "12",
+     "cores": "8"
     }
    ]
   },
@@ -516,7 +726,14 @@
      "bootloader": "cubs-17.0-16433324",
      "fingerprint": "google/cubs/cubs:17/CD1A.261005.003.B1/16433324:user/release-keys",
      "release": "17",
-     "deviceName": "Pixel 11"
+     "deviceName": "Pixel 11",
+     "socManufacturer": "Google",
+     "socModel": "Tensor G6",
+     "gpu": "PowerVR D-Series DXT-48-1536",
+     "screen": "1080x2424",
+     "density": "2.625",
+     "ramGb": "12",
+     "cores": "8"
     },
     {
      "name": "Pixel 11 Pro",
@@ -532,7 +749,14 @@
      "bootloader": "grizzly-17.0-16433324",
      "fingerprint": "google/grizzly/grizzly:17/CD1A.261005.003.B1/16433324:user/release-keys",
      "release": "17",
-     "deviceName": "Pixel 11 Pro"
+     "deviceName": "Pixel 11 Pro",
+     "socManufacturer": "Google",
+     "socModel": "Tensor G6",
+     "gpu": "PowerVR D-Series DXT-48-1536",
+     "screen": "1080x2410",
+     "density": "2.625",
+     "ramGb": "16",
+     "cores": "8"
     },
     {
      "name": "Pixel 11 Pro XL",
@@ -548,7 +772,14 @@
      "bootloader": "kodiak-17.0-16433324",
      "fingerprint": "google/kodiak/kodiak:17/CD1A.261005.003.B1/16433324:user/release-keys",
      "release": "17",
-     "deviceName": "Pixel 11 Pro XL"
+     "deviceName": "Pixel 11 Pro XL",
+     "socManufacturer": "Google",
+     "socModel": "Tensor G6",
+     "gpu": "PowerVR D-Series DXT-48-1536",
+     "screen": "1080x2404",
+     "density": "2.625",
+     "ramGb": "16",
+     "cores": "8"
     },
     {
      "name": "Pixel 11 Pro Fold",
@@ -564,7 +795,14 @@
      "bootloader": "yogi-17.0-16433324",
      "fingerprint": "google/yogi/yogi:17/CD1A.261005.003.B1/16433324:user/release-keys",
      "release": "17",
-     "deviceName": "Pixel 11 Pro Fold"
+     "deviceName": "Pixel 11 Pro Fold",
+     "socManufacturer": "Google",
+     "socModel": "Tensor G6",
+     "gpu": "PowerVR D-Series DXT-48-1536",
+     "screen": "1080x2364",
+     "density": "2.625",
+     "ramGb": "16",
+     "cores": "8"
     },
     {
      "name": "Pixel 10",
@@ -580,7 +818,14 @@
      "bootloader": "frankel-17.0-16271449",
      "fingerprint": "google/frankel/frankel:17/CP3A.261005.005/16271449:user/release-keys",
      "release": "17",
-     "deviceName": "Pixel 10"
+     "deviceName": "Pixel 10",
+     "socManufacturer": "Google",
+     "socModel": "Tensor G5",
+     "gpu": "PowerVR D-Series DXT-48-1536",
+     "screen": "1080x2424",
+     "density": "2.625",
+     "ramGb": "12",
+     "cores": "8"
     },
     {
      "name": "Pixel 10 Pro",
@@ -596,7 +841,14 @@
      "bootloader": "blazer-17.0-16271449",
      "fingerprint": "google/blazer/blazer:17/CP3A.261005.005/16271449:user/release-keys",
      "release": "17",
-     "deviceName": "Pixel 10 Pro"
+     "deviceName": "Pixel 10 Pro",
+     "socManufacturer": "Google",
+     "socModel": "Tensor G5",
+     "gpu": "PowerVR D-Series DXT-48-1536",
+     "screen": "1080x2410",
+     "density": "2.625",
+     "ramGb": "16",
+     "cores": "8"
     },
     {
      "name": "Pixel 10 Pro XL",
@@ -612,7 +864,14 @@
      "bootloader": "mustang-17.0-16271449",
      "fingerprint": "google/mustang/mustang:17/CP3A.261005.005/16271449:user/release-keys",
      "release": "17",
-     "deviceName": "Pixel 10 Pro XL"
+     "deviceName": "Pixel 10 Pro XL",
+     "socManufacturer": "Google",
+     "socModel": "Tensor G5",
+     "gpu": "PowerVR D-Series DXT-48-1536",
+     "screen": "1080x2404",
+     "density": "2.625",
+     "ramGb": "16",
+     "cores": "8"
     },
     {
      "name": "Pixel 10 Pro Fold",
@@ -628,7 +887,14 @@
      "bootloader": "rango-17.0-16271449",
      "fingerprint": "google/rango/rango:17/CP3A.261005.005/16271449:user/release-keys",
      "release": "17",
-     "deviceName": "Pixel 10 Pro Fold"
+     "deviceName": "Pixel 10 Pro Fold",
+     "socManufacturer": "Google",
+     "socModel": "Tensor G5",
+     "gpu": "PowerVR D-Series DXT-48-1536",
+     "screen": "1080x2364",
+     "density": "2.625",
+     "ramGb": "16",
+     "cores": "8"
     },
     {
      "name": "Pixel 10a",
@@ -644,7 +910,14 @@
      "bootloader": "stallion-17.0-16271449",
      "fingerprint": "google/stallion/stallion:17/CP3A.261005.005/16271449:user/release-keys",
      "release": "17",
-     "deviceName": "Pixel 10a"
+     "deviceName": "Pixel 10a",
+     "socManufacturer": "Google",
+     "socModel": "Tensor G4",
+     "gpu": "Mali-G715",
+     "screen": "1080x2424",
+     "density": "2.625",
+     "ramGb": "8",
+     "cores": "8"
     },
     {
      "name": "Pixel 9",
@@ -660,7 +933,14 @@
      "bootloader": "tokay-17.0-16271449",
      "fingerprint": "google/tokay/tokay:17/CP3A.261005.005/16271449:user/release-keys",
      "release": "17",
-     "deviceName": "Pixel 9"
+     "deviceName": "Pixel 9",
+     "socManufacturer": "Google",
+     "socModel": "Tensor G4",
+     "gpu": "Mali-G715",
+     "screen": "1080x2424",
+     "density": "2.625",
+     "ramGb": "12",
+     "cores": "8"
     },
     {
      "name": "Pixel 9 Pro",
@@ -676,7 +956,14 @@
      "bootloader": "caiman-17.0-16271449",
      "fingerprint": "google/caiman/caiman:17/CP3A.261005.005/16271449:user/release-keys",
      "release": "17",
-     "deviceName": "Pixel 9 Pro"
+     "deviceName": "Pixel 9 Pro",
+     "socManufacturer": "Google",
+     "socModel": "Tensor G4",
+     "gpu": "Mali-G715",
+     "screen": "1080x2410",
+     "density": "2.625",
+     "ramGb": "16",
+     "cores": "8"
     },
     {
      "name": "Pixel 9 Pro XL",
@@ -692,7 +979,14 @@
      "bootloader": "komodo-17.0-16271449",
      "fingerprint": "google/komodo/komodo:17/CP3A.261005.005/16271449:user/release-keys",
      "release": "17",
-     "deviceName": "Pixel 9 Pro XL"
+     "deviceName": "Pixel 9 Pro XL",
+     "socManufacturer": "Google",
+     "socModel": "Tensor G4",
+     "gpu": "Mali-G715",
+     "screen": "1080x2404",
+     "density": "2.625",
+     "ramGb": "16",
+     "cores": "8"
     },
     {
      "name": "Pixel 9 Pro Fold",
@@ -708,7 +1002,14 @@
      "bootloader": "comet-17.0-16271449",
      "fingerprint": "google/comet/comet:17/CP3A.261005.005/16271449:user/release-keys",
      "release": "17",
-     "deviceName": "Pixel 9 Pro Fold"
+     "deviceName": "Pixel 9 Pro Fold",
+     "socManufacturer": "Google",
+     "socModel": "Tensor G4",
+     "gpu": "Mali-G715",
+     "screen": "1080x2364",
+     "density": "2.625",
+     "ramGb": "16",
+     "cores": "8"
     },
     {
      "name": "Pixel 9a",
@@ -724,7 +1025,14 @@
      "bootloader": "tegu-17.0-16271449",
      "fingerprint": "google/tegu/tegu:17/CP3A.261005.005/16271449:user/release-keys",
      "release": "17",
-     "deviceName": "Pixel 9a"
+     "deviceName": "Pixel 9a",
+     "socManufacturer": "Google",
+     "socModel": "Tensor G4",
+     "gpu": "Mali-G715",
+     "screen": "1080x2424",
+     "density": "2.625",
+     "ramGb": "8",
+     "cores": "8"
     },
     {
      "name": "Pixel 8",
@@ -740,7 +1048,14 @@
      "bootloader": "shiba-17.0-16271449",
      "fingerprint": "google/shiba/shiba:17/CP3A.261005.005/16271449:user/release-keys",
      "release": "17",
-     "deviceName": "Pixel 8"
+     "deviceName": "Pixel 8",
+     "socManufacturer": "Google",
+     "socModel": "Tensor G3",
+     "gpu": "Mali-G715",
+     "screen": "1080x2400",
+     "density": "2.625",
+     "ramGb": "8",
+     "cores": "8"
     },
     {
      "name": "Pixel 8 Pro",
@@ -756,7 +1071,14 @@
      "bootloader": "husky-17.0-16271449",
      "fingerprint": "google/husky/husky:17/CP3A.261005.005/16271449:user/release-keys",
      "release": "17",
-     "deviceName": "Pixel 8 Pro"
+     "deviceName": "Pixel 8 Pro",
+     "socManufacturer": "Google",
+     "socModel": "Tensor G3",
+     "gpu": "Mali-G715",
+     "screen": "1008x2244",
+     "density": "2.625",
+     "ramGb": "12",
+     "cores": "8"
     },
     {
      "name": "Pixel 8a",
@@ -772,7 +1094,14 @@
      "bootloader": "akita-17.0-16271449",
      "fingerprint": "google/akita/akita:17/CP3A.261005.005/16271449:user/release-keys",
      "release": "17",
-     "deviceName": "Pixel 8a"
+     "deviceName": "Pixel 8a",
+     "socManufacturer": "Google",
+     "socModel": "Tensor G3",
+     "gpu": "Mali-G715",
+     "screen": "1080x2400",
+     "density": "2.625",
+     "ramGb": "8",
+     "cores": "8"
     },
     {
      "name": "Pixel 7a",
@@ -787,7 +1116,14 @@
      "buildId": "UP1A.231005.007",
      "bootloader": "",
      "release": "14",
-     "fingerprint": "google/lynx/lynx:14/UP1A.231005.007/10754064:user/release-keys"
+     "fingerprint": "google/lynx/lynx:14/UP1A.231005.007/10754064:user/release-keys",
+     "socManufacturer": "Google",
+     "socModel": "Tensor G2",
+     "gpu": "Mali-G710",
+     "screen": "1080x2400",
+     "density": "2.625",
+     "ramGb": "8",
+     "cores": "8"
     },
     {
      "name": "Pixel 3a",
@@ -802,7 +1138,14 @@
      "buildId": "SP1A.210812.015",
      "bootloader": "",
      "release": "12",
-     "fingerprint": "google/sargo/sargo:12/SP1A.210812.015/7679548:user/release-keys"
+     "fingerprint": "google/sargo/sargo:12/SP1A.210812.015/7679548:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "SDM670",
+     "gpu": "Adreno (TM) 615",
+     "screen": "1080x2220",
+     "density": "2.75",
+     "ramGb": "4",
+     "cores": "8"
     },
     {
      "name": "Pixel 2 XL",
@@ -817,7 +1160,14 @@
      "buildId": "RP1A.201005.004.A1",
      "bootloader": "",
      "release": "11",
-     "fingerprint": "google/taimen/taimen:11/RP1A.201005.004.A1/6934943:user/release-keys"
+     "fingerprint": "google/taimen/taimen:11/RP1A.201005.004.A1/6934943:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "MSM8998",
+     "gpu": "Adreno (TM) 540",
+     "screen": "1440x2880",
+     "density": "3.5",
+     "ramGb": "4",
+     "cores": "8"
     },
     {
      "name": "Pixel 3 XL",
@@ -832,7 +1182,14 @@
      "buildId": "QQ3A.200805.001",
      "bootloader": "",
      "release": "10",
-     "fingerprint": "google/crosshatch/crosshatch:10/QQ3A.200805.001/6578210:user/release-keys"
+     "fingerprint": "google/crosshatch/crosshatch:10/QQ3A.200805.001/6578210:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "SDM845",
+     "gpu": "Adreno (TM) 630",
+     "screen": "1440x2960",
+     "density": "3.5",
+     "ramGb": "4",
+     "cores": "8"
     },
     {
      "name": "Nexus 5X",
@@ -847,7 +1204,14 @@
      "buildId": "OPR4.170623.020",
      "bootloader": "",
      "release": "8.0.0",
-     "fingerprint": "google/bullhead/bullhead:8.0.0/OPR4.170623.020/4443074:user/release-keys"
+     "fingerprint": "google/bullhead/bullhead:8.0.0/OPR4.170623.020/4443074:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "MSM8992",
+     "gpu": "Adreno (TM) 418",
+     "screen": "1080x1920",
+     "density": "2.625",
+     "ramGb": "2",
+     "cores": "6"
     },
     {
      "name": "Pixel XL",
@@ -862,7 +1226,14 @@
      "buildId": "NOF27D",
      "bootloader": "",
      "release": "7.1.1",
-     "fingerprint": "google/marlin/marlin:7.1.1/NOF27D/3757586:user/release-keys"
+     "fingerprint": "google/marlin/marlin:7.1.1/NOF27D/3757586:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "MSM8996",
+     "gpu": "Adreno (TM) 530",
+     "screen": "1440x2560",
+     "density": "3.5",
+     "ramGb": "4",
+     "cores": "4"
     },
     {
      "name": "Nexus 6P",
@@ -877,7 +1248,14 @@
      "buildId": "NRD90U",
      "bootloader": "",
      "release": "7.0",
-     "fingerprint": "google/angler/angler:7.0/NRD90U/3155372:user/release-keys"
+     "fingerprint": "google/angler/angler:7.0/NRD90U/3155372:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "MSM8994",
+     "gpu": "Adreno (TM) 430",
+     "screen": "1440x2560",
+     "density": "3.5",
+     "ramGb": "3",
+     "cores": "8"
     },
     {
      "name": "Nexus 6",
@@ -892,7 +1270,14 @@
      "buildId": "MRA58N",
      "bootloader": "",
      "release": "6.0",
-     "fingerprint": "google/shamu/shamu:6.0/MRA58N/2289998:user/release-keys"
+     "fingerprint": "google/shamu/shamu:6.0/MRA58N/2289998:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "APQ8084",
+     "gpu": "Adreno (TM) 420",
+     "screen": "1440x2560",
+     "density": "3.5",
+     "ramGb": "3",
+     "cores": "4"
     },
     {
      "name": "Nexus 5",
@@ -907,7 +1292,14 @@
      "buildId": "LMY47D",
      "bootloader": "",
      "release": "5.1",
-     "fingerprint": "google/hammerhead/hammerhead:5.1/LMY47D/1743759:user/release-keys"
+     "fingerprint": "google/hammerhead/hammerhead:5.1/LMY47D/1743759:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "MSM8974",
+     "gpu": "Adreno (TM) 330",
+     "screen": "1080x1920",
+     "density": "3",
+     "ramGb": "2",
+     "cores": "4"
     }
    ]
   },
@@ -930,7 +1322,14 @@
      "bootloader": "unknown",
      "fingerprint": "Xiaomi/dada/dada:15/AQ3A.240812.002/OS2.0.200.7.VOCCNXM:user/release-keys",
      "release": "15",
-     "deviceName": "Xiaomi 15"
+     "deviceName": "Xiaomi 15",
+     "socManufacturer": "QTI",
+     "socModel": "SM8750",
+     "gpu": "Adreno (TM) 830",
+     "screen": "1200x2670",
+     "density": "3",
+     "ramGb": "12",
+     "cores": "8"
     },
     {
      "name": "Xiaomi 15 (EEA)",
@@ -946,7 +1345,14 @@
      "bootloader": "unknown",
      "fingerprint": "Xiaomi/dada_eea/dada:15/AQ3A.240812.002/OS2.0.102.0.VOCEUXM:user/release-keys",
      "release": "15",
-     "deviceName": "Xiaomi 15 (EEA)"
+     "deviceName": "Xiaomi 15 (EEA)",
+     "socManufacturer": "QTI",
+     "socModel": "SM8750",
+     "gpu": "Adreno (TM) 830",
+     "screen": "1200x2670",
+     "density": "3",
+     "ramGb": "12",
+     "cores": "8"
     },
     {
      "name": "Xiaomi 15 Ultra",
@@ -962,7 +1368,14 @@
      "bootloader": "unknown",
      "fingerprint": "Xiaomi/xuanyuan_global/xuanyuan:15/AQ3A.240912.001/OS2.0.6.0.VOAMIXM:user/release-keys",
      "release": "15",
-     "deviceName": "Xiaomi 15 Ultra"
+     "deviceName": "Xiaomi 15 Ultra",
+     "socManufacturer": "QTI",
+     "socModel": "SM8750",
+     "gpu": "Adreno (TM) 830",
+     "screen": "1440x3200",
+     "density": "3.5",
+     "ramGb": "16",
+     "cores": "8"
     },
     {
      "name": "小米10 青春版 5G",
@@ -977,7 +1390,14 @@
      "buildId": "RKQ1.200826.002",
      "bootloader": "",
      "release": "11",
-     "fingerprint": "Xiaomi/monet_global/monet:11/RKQ1.200826.002/V12.5.3.0.RJITWXM:user/release-keys"
+     "fingerprint": "Xiaomi/monet_global/monet:11/RKQ1.200826.002/V12.5.3.0.RJITWXM:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "SM7250",
+     "gpu": "Adreno (TM) 620",
+     "screen": "1080x2400",
+     "density": "2.75",
+     "ramGb": "6",
+     "cores": "8"
     },
     {
      "name": "小米10T 5G",
@@ -992,7 +1412,14 @@
      "buildId": "QKQ1.200419.002",
      "bootloader": "",
      "release": "10",
-     "fingerprint": "Xiaomi/apollo_eea/apollo:10/QKQ1.200419.002/V12.0.13.0.QJDEUXM:user/release-keys"
+     "fingerprint": "Xiaomi/apollo_eea/apollo:10/QKQ1.200419.002/V12.0.13.0.QJDEUXM:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "SM8250",
+     "gpu": "Adreno (TM) 650",
+     "screen": "1080x2400",
+     "density": "2.75",
+     "ramGb": "8",
+     "cores": "8"
     },
     {
      "name": "MI 8 Lite",
@@ -1007,7 +1434,14 @@
      "buildId": "QKQ1.190910.002",
      "bootloader": "",
      "release": "10",
-     "fingerprint": "Xiaomi/platina/platina:10/QKQ1.190910.002/V12.0.3.0.QDTMIXM:user/release-keys"
+     "fingerprint": "Xiaomi/platina/platina:10/QKQ1.190910.002/V12.0.3.0.QDTMIXM:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "SDM660",
+     "gpu": "Adreno (TM) 512",
+     "screen": "1080x2280",
+     "density": "2.75",
+     "ramGb": "4",
+     "cores": "8"
     },
     {
      "name": "Mi 10",
@@ -1022,7 +1456,14 @@
      "buildId": "QKQ1.191117.002",
      "bootloader": "",
      "release": "10",
-     "fingerprint": "Xiaomi/umi_eea/umi:10/QKQ1.191117.002/V11.0.10.0.QJBEUVF:user/release-keys"
+     "fingerprint": "Xiaomi/umi_eea/umi:10/QKQ1.191117.002/V11.0.10.0.QJBEUVF:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "SM8250",
+     "gpu": "Adreno (TM) 650",
+     "screen": "1080x2340",
+     "density": "2.75",
+     "ramGb": "8",
+     "cores": "8"
     },
     {
      "name": "Mi 8 Pro",
@@ -1037,7 +1478,14 @@
      "buildId": "QKQ1.190828.002",
      "bootloader": "",
      "release": "10",
-     "fingerprint": "Xiaomi/equuleus_ru/equuleus:10/QKQ1.190828.002/V11.0.3.0.QECRUXM:user/release-keys"
+     "fingerprint": "Xiaomi/equuleus_ru/equuleus:10/QKQ1.190828.002/V11.0.3.0.QECRUXM:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "SDM845",
+     "gpu": "Adreno (TM) 630",
+     "screen": "1080x2248",
+     "density": "2.75",
+     "ramGb": "6",
+     "cores": "8"
     },
     {
      "name": "MI 8",
@@ -1052,7 +1500,14 @@
      "buildId": "QKQ1.190828.002",
      "bootloader": "",
      "release": "10",
-     "fingerprint": "Xiaomi/dipper/dipper:10/QKQ1.190828.002/9.10.10:user/release-keys"
+     "fingerprint": "Xiaomi/dipper/dipper:10/QKQ1.190828.002/9.10.10:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "SDM845",
+     "gpu": "Adreno (TM) 630",
+     "screen": "1080x2248",
+     "density": "2.75",
+     "ramGb": "6",
+     "cores": "8"
     },
     {
      "name": "Mi MIX 2S",
@@ -1067,7 +1522,14 @@
      "buildId": "PKQ1.180729.001",
      "bootloader": "",
      "release": "9",
-     "fingerprint": "Xiaomi/polaris/polaris:9/PKQ1.180729.001/V10.3.3.0.PDGMIXM:user/release-keys"
+     "fingerprint": "Xiaomi/polaris/polaris:9/PKQ1.180729.001/V10.3.3.0.PDGMIXM:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "SDM845",
+     "gpu": "Adreno (TM) 630",
+     "screen": "1080x2160",
+     "density": "2.75",
+     "ramGb": "6",
+     "cores": "8"
     },
     {
      "name": "Mi Note 3",
@@ -1082,7 +1544,14 @@
      "buildId": "OPM1.171019.019",
      "bootloader": "",
      "release": "8.1.0",
-     "fingerprint": "Xiaomi/jason/jason:8.1.0/OPM1.171019.019/V10.2.2.0.OCHMIXM:user/release-keys"
+     "fingerprint": "Xiaomi/jason/jason:8.1.0/OPM1.171019.019/V10.2.2.0.OCHMIXM:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "SDM660",
+     "gpu": "Adreno (TM) 512",
+     "screen": "1080x1920",
+     "density": "3",
+     "ramGb": "4",
+     "cores": "8"
     },
     {
      "name": "Mi A2 Lite",
@@ -1097,7 +1566,14 @@
      "buildId": "OPM1.171019.019",
      "bootloader": "",
      "release": "8.1.0",
-     "fingerprint": "xiaomi/daisy/daisy_sprout:8.1.0/OPM1.171019.019/V9.6.11.0.ODLMIFF:user/release-keys"
+     "fingerprint": "xiaomi/daisy/daisy_sprout:8.1.0/OPM1.171019.019/V9.6.11.0.ODLMIFF:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "MSM8953",
+     "gpu": "Adreno (TM) 506",
+     "screen": "1080x2280",
+     "density": "2.75",
+     "ramGb": "3",
+     "cores": "8"
     }
    ]
   },
@@ -1119,7 +1595,14 @@
      "buildId": "RP1A.200720.011",
      "bootloader": "",
      "release": "11",
-     "fingerprint": "Redmi/cannon/cannon:11/RP1A.200720.011/21.10.20:user/release-keys"
+     "fingerprint": "Redmi/cannon/cannon:11/RP1A.200720.011/21.10.20:user/release-keys",
+     "socManufacturer": "Mediatek",
+     "socModel": "MT6853",
+     "gpu": "Mali-G57 MC3",
+     "screen": "1080x2400",
+     "density": "2.75",
+     "ramGb": "4",
+     "cores": "8"
     },
     {
      "name": "Redmi 7",
@@ -1134,7 +1617,14 @@
      "buildId": "QKQ1.191008.001",
      "bootloader": "",
      "release": "10",
-     "fingerprint": "xiaomi/onc/onc:10/QKQ1.191008.001/V12.5.3.0.QFLCNXM:user/release-keys"
+     "fingerprint": "xiaomi/onc/onc:10/QKQ1.191008.001/V12.5.3.0.QFLCNXM:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "SDM632",
+     "gpu": "Adreno (TM) 506",
+     "screen": "720x1520",
+     "density": "2",
+     "ramGb": "3",
+     "cores": "8"
     },
     {
      "name": "红米 K30S 至尊纪念版",
@@ -1149,7 +1639,14 @@
      "buildId": "QKQ1.200419.002",
      "bootloader": "",
      "release": "10",
-     "fingerprint": "Redmi/apollo/apollo:10/QKQ1.200419.002/V12.0.3.0.QJDCNXM:user/release-keys"
+     "fingerprint": "Redmi/apollo/apollo:10/QKQ1.200419.002/V12.0.3.0.QJDCNXM:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "SM8250",
+     "gpu": "Adreno (TM) 650",
+     "screen": "1080x2400",
+     "density": "2.75",
+     "ramGb": "8",
+     "cores": "8"
     },
     {
      "name": "红米 9C",
@@ -1164,7 +1661,14 @@
      "buildId": "QP1A.190711.020",
      "bootloader": "",
      "release": "10",
-     "fingerprint": "Redmi/angelica_global/angelica:10/QP1A.190711.020/V12.0.4.0.QCRMIXM:user/release-keys"
+     "fingerprint": "Redmi/angelica_global/angelica:10/QP1A.190711.020/V12.0.4.0.QCRMIXM:user/release-keys",
+     "socManufacturer": "Mediatek",
+     "socModel": "MT6762G",
+     "gpu": "PowerVR Rogue GE8320",
+     "screen": "720x1600",
+     "density": "2",
+     "ramGb": "2",
+     "cores": "8"
     },
     {
      "name": "红米 9A",
@@ -1179,7 +1683,14 @@
      "buildId": "QP1A.190711.020",
      "bootloader": "",
      "release": "10",
-     "fingerprint": "Redmi/dandelion_global/dandelion:10/QP1A.190711.020/V12.0.3.0.QCDMIXM:user/release-keys"
+     "fingerprint": "Redmi/dandelion_global/dandelion:10/QP1A.190711.020/V12.0.3.0.QCDMIXM:user/release-keys",
+     "socManufacturer": "Mediatek",
+     "socModel": "MT6762G",
+     "gpu": "PowerVR Rogue GE8320",
+     "screen": "720x1600",
+     "density": "2",
+     "ramGb": "2",
+     "cores": "8"
     },
     {
      "name": "Redmi 7A",
@@ -1194,7 +1705,14 @@
      "buildId": "QKQ1.191014.001",
      "bootloader": "",
      "release": "10",
-     "fingerprint": "Xiaomi/pine/pine:10/QKQ1.191014.001/V11.0.3.0.QCMMIXM:user/release-keys"
+     "fingerprint": "Xiaomi/pine/pine:10/QKQ1.191014.001/V11.0.3.0.QCMMIXM:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "SDM439",
+     "gpu": "Adreno (TM) 505",
+     "screen": "720x1520",
+     "density": "2",
+     "ramGb": "2",
+     "cores": "8"
     },
     {
      "name": "Redmi K20 Pro",
@@ -1209,7 +1727,14 @@
      "buildId": "QKQ1.190825.002",
      "bootloader": "",
      "release": "10",
-     "fingerprint": "Xiaomi/raphael/raphael:10/QKQ1.190825.002/V11.0.1.0.QFKMIXM:user/release-keys"
+     "fingerprint": "Xiaomi/raphael/raphael:10/QKQ1.190825.002/V11.0.1.0.QFKMIXM:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "SM8150",
+     "gpu": "Adreno (TM) 640",
+     "screen": "1080x2340",
+     "density": "2.75",
+     "ramGb": "6",
+     "cores": "8"
     },
     {
      "name": "Redmi Note 6 Pro",
@@ -1224,7 +1749,14 @@
      "buildId": "PKQ1.180904.001",
      "bootloader": "",
      "release": "9",
-     "fingerprint": "xiaomi/tulip/tulip:9/PKQ1.180904.001/V12.0.1.0.PEKMIXM:user/release-keys"
+     "fingerprint": "xiaomi/tulip/tulip:9/PKQ1.180904.001/V12.0.1.0.PEKMIXM:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "SDM636",
+     "gpu": "Adreno (TM) 509",
+     "screen": "1080x2280",
+     "density": "2.75",
+     "ramGb": "4",
+     "cores": "8"
     },
     {
      "name": "Redmi 6A",
@@ -1239,7 +1771,14 @@
      "buildId": "PPR1.180610.011",
      "bootloader": "",
      "release": "9",
-     "fingerprint": "xiaomi/cactus/cactus:9/PPR1.180610.011/V11.0.7.0.PCBMIXM:user/release-keys"
+     "fingerprint": "xiaomi/cactus/cactus:9/PPR1.180610.011/V11.0.7.0.PCBMIXM:user/release-keys",
+     "socManufacturer": "Mediatek",
+     "socModel": "MT6762",
+     "gpu": "PowerVR Rogue GE8320",
+     "screen": "720x1440",
+     "density": "2",
+     "ramGb": "2",
+     "cores": "8"
     }
    ]
   },
@@ -1261,7 +1800,14 @@
      "buildId": "HUAWEIEML-L09",
      "bootloader": "",
      "release": "9",
-     "fingerprint": "HUAWEI/EML-L09/HWEML:9/HUAWEIEML-L09/9.1.0.381C109:user/release-keys"
+     "fingerprint": "HUAWEI/EML-L09/HWEML:9/HUAWEIEML-L09/9.1.0.381C109:user/release-keys",
+     "socManufacturer": "HiSilicon",
+     "socModel": "Kirin970",
+     "gpu": "Mali-G72",
+     "screen": "1080x2240",
+     "density": "3",
+     "ramGb": "6",
+     "cores": "8"
     },
     {
      "name": "Mate 10 Pro",
@@ -1276,7 +1822,14 @@
      "buildId": "HUAWEIALP-L29S",
      "bootloader": "",
      "release": "8.0.0",
-     "fingerprint": "HUAWEI/ALP-L29/HWALP:8.0.0/HUAWEIALP-L29S/143(C636):user/release-keys"
+     "fingerprint": "HUAWEI/ALP-L29/HWALP:8.0.0/HUAWEIALP-L29S/143(C636):user/release-keys",
+     "socManufacturer": "HiSilicon",
+     "socModel": "Kirin970",
+     "gpu": "Mali-G72",
+     "screen": "1080x2160",
+     "density": "3",
+     "ramGb": "6",
+     "cores": "8"
     },
     {
      "name": "荣耀8X",
@@ -1291,7 +1844,14 @@
      "buildId": "HONORJSN-L21",
      "bootloader": "",
      "release": "8.1.0",
-     "fingerprint": "HONOR/JSN-L21RU/HWJSN-H:8.1.0/HONORJSN-L21/101(C10):user/release-keys"
+     "fingerprint": "HONOR/JSN-L21RU/HWJSN-H:8.1.0/HONORJSN-L21/101(C10):user/release-keys",
+     "socManufacturer": "HiSilicon",
+     "socModel": "Kirin710",
+     "gpu": "Mali-G51",
+     "screen": "1080x2340",
+     "density": "3",
+     "ramGb": "4",
+     "cores": "8"
     },
     {
      "name": "荣耀6X",
@@ -1306,7 +1866,14 @@
      "buildId": "HONORBLN-AL10",
      "bootloader": "",
      "release": "8.0.0",
-     "fingerprint": "HONOR/BLN-AL10/HWBLN-H:8.0.0/HONORBLN-AL10/528(C00):user/release-keys"
+     "fingerprint": "HONOR/BLN-AL10/HWBLN-H:8.0.0/HONORBLN-AL10/528(C00):user/release-keys",
+     "socManufacturer": "HiSilicon",
+     "socModel": "Kirin655",
+     "gpu": "Mali-T830",
+     "screen": "1080x1920",
+     "density": "3",
+     "ramGb": "3",
+     "cores": "8"
     },
     {
      "name": "荣耀6",
@@ -1321,7 +1888,14 @@
      "buildId": "HDH60-L04",
      "bootloader": "",
      "release": "6.0",
-     "fingerprint": "Huawei/H60-L04/hwH60:6.0/HDH60-L04/C636B860:user/release-keys"
+     "fingerprint": "Huawei/H60-L04/hwH60:6.0/HDH60-L04/C636B860:user/release-keys",
+     "socManufacturer": "HiSilicon",
+     "socModel": "Kirin920",
+     "gpu": "Mali-T628",
+     "screen": "1080x1920",
+     "density": "3",
+     "ramGb": "3",
+     "cores": "8"
     },
     {
      "name": "HUAWEI LUA-L21",
@@ -1336,7 +1910,14 @@
      "buildId": "HUAWEILUA-L21",
      "bootloader": "",
      "release": "5.1",
-     "fingerprint": "HUAWEI/LUA-L21/HWLUA-L6735:5.1/HUAWEILUA-L21/C328B108:user/release-keys"
+     "fingerprint": "HUAWEI/LUA-L21/HWLUA-L6735:5.1/HUAWEILUA-L21/C328B108:user/release-keys",
+     "socManufacturer": "Mediatek",
+     "socModel": "MT6582",
+     "gpu": "Mali-400 MP",
+     "screen": "480x854",
+     "density": "1.5",
+     "ramGb": "1",
+     "cores": "4"
     },
     {
      "name": "HUAWEI CUN-L21",
@@ -1351,7 +1932,14 @@
      "buildId": "HUAWEICUN-L21",
      "bootloader": "",
      "release": "5.1",
-     "fingerprint": "HUAWEI/CUN-L21/HWCUN-L6735:5.1/HUAWEICUN-L21/C578B126:user/release-keys"
+     "fingerprint": "HUAWEI/CUN-L21/HWCUN-L6735:5.1/HUAWEICUN-L21/C578B126:user/release-keys",
+     "socManufacturer": "Mediatek",
+     "socModel": "MT6582",
+     "gpu": "Mali-400 MP",
+     "screen": "480x854",
+     "density": "1.5",
+     "ramGb": "1",
+     "cores": "4"
     },
     {
      "name": "HUAWEI LUA-U22",
@@ -1366,7 +1954,14 @@
      "buildId": "HUAWEILUA-U22",
      "bootloader": "",
      "release": "5.1",
-     "fingerprint": "HUAWEI/LUA-U22/HWLUA-U6582:5.1/HUAWEILUA-U22/C479B006:user/release-keys"
+     "fingerprint": "HUAWEI/LUA-U22/HWLUA-U6582:5.1/HUAWEILUA-U22/C479B006:user/release-keys",
+     "socManufacturer": "Mediatek",
+     "socModel": "MT6582",
+     "gpu": "Mali-400 MP",
+     "screen": "480x854",
+     "density": "1.5",
+     "ramGb": "1",
+     "cores": "4"
     },
     {
      "name": "HUAWEI CUN-U29",
@@ -1381,7 +1976,14 @@
      "buildId": "HUAWEICUN-U29",
      "bootloader": "",
      "release": "5.1",
-     "fingerprint": "HUAWEI/CUN-U29/HWCUN-U6582:5.1/HUAWEICUN-U29/C578B127:user/release-keys"
+     "fingerprint": "HUAWEI/CUN-U29/HWCUN-U6582:5.1/HUAWEICUN-U29/C578B127:user/release-keys",
+     "socManufacturer": "Mediatek",
+     "socModel": "MT6582",
+     "gpu": "Mali-400 MP",
+     "screen": "480x854",
+     "density": "1.5",
+     "ramGb": "1",
+     "cores": "4"
     },
     {
      "name": "HUAWEI TIT-AL00",
@@ -1396,7 +1998,14 @@
      "buildId": "HUAWEITIT-AL00",
      "bootloader": "",
      "release": "5.1",
-     "fingerprint": "HUAWEI/TIT-AL00/HWTIT-L6735:5.1/HUAWEITIT-AL00/C326B104:user/release-keys"
+     "fingerprint": "HUAWEI/TIT-AL00/HWTIT-L6735:5.1/HUAWEITIT-AL00/C326B104:user/release-keys",
+     "socManufacturer": "Mediatek",
+     "socModel": "MT6582",
+     "gpu": "Mali-400 MP",
+     "screen": "480x854",
+     "density": "1.5",
+     "ramGb": "1",
+     "cores": "4"
     },
     {
      "name": "HUAWEI Y560-L01",
@@ -1411,7 +2020,14 @@
      "buildId": "HUAWEIY560-L01",
      "bootloader": "",
      "release": "5.1.1",
-     "fingerprint": "HUAWEI/Y560-L01/HWY560-L:5.1.1/HUAWEIY560-L01/C26B101a:user/release-keys"
+     "fingerprint": "HUAWEI/Y560-L01/HWY560-L:5.1.1/HUAWEIY560-L01/C26B101a:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "MSM8909",
+     "gpu": "Adreno (TM) 304",
+     "screen": "480x854",
+     "density": "1.5",
+     "ramGb": "1",
+     "cores": "4"
     },
     {
      "name": "HUAWEI P7-L10",
@@ -1426,7 +2042,14 @@
      "buildId": "HuaweiP7-L10",
      "bootloader": "",
      "release": "5.1.1",
-     "fingerprint": "Huawei/P7-L10/hwp7:5.1.1/HuaweiP7-L10/C900B830:user/release-keys"
+     "fingerprint": "Huawei/P7-L10/hwp7:5.1.1/HuaweiP7-L10/C900B830:user/release-keys",
+     "socManufacturer": "HiSilicon",
+     "socModel": "Kirin910T",
+     "gpu": "Mali-450 MP",
+     "screen": "1080x1920",
+     "density": "3",
+     "ramGb": "2",
+     "cores": "4"
     }
    ]
   },
@@ -1448,7 +2071,14 @@
      "buildId": "PPR1.180610.011",
      "bootloader": "",
      "release": "9",
-     "fingerprint": "GIONEE/F10/F10:9/PPR1.180610.011/94:user/release-keys"
+     "fingerprint": "GIONEE/F10/F10:9/PPR1.180610.011/94:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "SM6125",
+     "gpu": "Adreno (TM) 610",
+     "screen": "1080x2340",
+     "density": "2.625",
+     "ramGb": "4",
+     "cores": "8"
     },
     {
      "name": "GN5001",
@@ -1463,7 +2093,14 @@
      "buildId": "LMY47D",
      "bootloader": "",
      "release": "8.1",
-     "fingerprint": "GiONEE/GN5001/GiONEE_BBL7332:5.1/LMY47D/1475033222:user/release-keys"
+     "fingerprint": "GiONEE/GN5001/GiONEE_BBL7332:5.1/LMY47D/1475033222:user/release-keys",
+     "socManufacturer": "Mediatek",
+     "socModel": "MT6762",
+     "gpu": "PowerVR Rogue GE8320",
+     "screen": "720x1440",
+     "density": "2",
+     "ramGb": "3",
+     "cores": "8"
     },
     {
      "name": "GIONEE GN5006",
@@ -1478,7 +2115,14 @@
      "buildId": "NMF26F",
      "bootloader": "",
      "release": "7.1.1",
-     "fingerprint": "GIONEE/GN5006/GIONEE_BJ17G06:7.1.1/NMF26F/1231:user/release-keys"
+     "fingerprint": "GIONEE/GN5006/GIONEE_BJ17G06:7.1.1/NMF26F/1231:user/release-keys",
+     "socManufacturer": "Mediatek",
+     "socModel": "MT6762",
+     "gpu": "PowerVR Rogue GE8320",
+     "screen": "720x1440",
+     "density": "2",
+     "ramGb": "3",
+     "cores": "8"
     },
     {
      "name": "GN5005L",
@@ -1493,7 +2137,14 @@
      "buildId": "MRA58K",
      "bootloader": "",
      "release": "6.0",
-     "fingerprint": "GIONEE/GN5005/GIONEE_G1605A:6.0/MRA58K/1486204693:user/release-keys"
+     "fingerprint": "GIONEE/GN5005/GIONEE_G1605A:6.0/MRA58K/1486204693:user/release-keys",
+     "socManufacturer": "Mediatek",
+     "socModel": "MT6735",
+     "gpu": "Mali-T720",
+     "screen": "720x1280",
+     "density": "2",
+     "ramGb": "2",
+     "cores": "4"
     },
     {
      "name": "F103",
@@ -1508,7 +2159,14 @@
      "buildId": "LRX21M",
      "bootloader": "",
      "release": "5.0",
-     "fingerprint": "GiONEE/F103/GiONEE_GBL7319:5.0/LRX21M/1446213931:user/release-keys"
+     "fingerprint": "GiONEE/F103/GiONEE_GBL7319:5.0/LRX21M/1446213931:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "MSM8226",
+     "gpu": "Adreno (TM) 305",
+     "screen": "720x1280",
+     "density": "2",
+     "ramGb": "1",
+     "cores": "4"
     }
    ]
   },
@@ -1531,7 +2189,14 @@
      "bootloader": "unknown",
      "fingerprint": "OnePlus/PJZ110/OP5D0DL1:15/AP3A.240617.008/V.1cc420c_1-4b53:user/release-keys",
      "release": "15",
-     "deviceName": "OnePlus 13"
+     "deviceName": "OnePlus 13",
+     "socManufacturer": "QTI",
+     "socModel": "SM8750",
+     "gpu": "Adreno (TM) 830",
+     "screen": "1440x3168",
+     "density": "3.5",
+     "ramGb": "16",
+     "cores": "8"
     },
     {
      "name": "一加 7T Pro",
@@ -1546,7 +2211,14 @@
      "buildId": "RKQ1.201022.002",
      "bootloader": "",
      "release": "11",
-     "fingerprint": "OnePlus/OnePlus7TPro/OnePlus7TPro:11/RKQ1.201022.002/2110211612:user/release-keys"
+     "fingerprint": "OnePlus/OnePlus7TPro/OnePlus7TPro:11/RKQ1.201022.002/2110211612:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "SM8150",
+     "gpu": "Adreno (TM) 640",
+     "screen": "1440x3120",
+     "density": "3.5",
+     "ramGb": "8",
+     "cores": "8"
     },
     {
      "name": "一加 7T",
@@ -1561,7 +2233,14 @@
      "buildId": "RKQ1.201022.002",
      "bootloader": "",
      "release": "11",
-     "fingerprint": "OnePlus/OnePlus7T/OnePlus7T:11/RKQ1.201022.002/2110211506:user/release-keys"
+     "fingerprint": "OnePlus/OnePlus7T/OnePlus7T:11/RKQ1.201022.002/2110211506:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "SM8150",
+     "gpu": "Adreno (TM) 640",
+     "screen": "1080x2400",
+     "density": "2.625",
+     "ramGb": "8",
+     "cores": "8"
     },
     {
      "name": "一加 Nord N10 5G",
@@ -1576,7 +2255,14 @@
      "buildId": "RKQ1.201217.002",
      "bootloader": "",
      "release": "11",
-     "fingerprint": "OnePlus/OnePlusN10/OnePlusN10:11/RKQ1.201217.002/2109301843:user/release-keys"
+     "fingerprint": "OnePlus/OnePlusN10/OnePlusN10:11/RKQ1.201217.002/2109301843:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "SM6350",
+     "gpu": "Adreno (TM) 619",
+     "screen": "1080x2400",
+     "density": "2.625",
+     "ramGb": "6",
+     "cores": "8"
     },
     {
      "name": "一加 Nord CE 5G",
@@ -1591,7 +2277,14 @@
      "buildId": "RKQ1.201217.002",
      "bootloader": "",
      "release": "11",
-     "fingerprint": "OnePlus/OnePlusNordCE_EEA/OnePlusNordCE:11/RKQ1.201217.002/2109152207:user/release-keys"
+     "fingerprint": "OnePlus/OnePlusNordCE_EEA/OnePlusNordCE:11/RKQ1.201217.002/2109152207:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "SM7225",
+     "gpu": "Adreno (TM) 619",
+     "screen": "1080x2400",
+     "density": "2.625",
+     "ramGb": "8",
+     "cores": "8"
     },
     {
      "name": "一加 Nord N100",
@@ -1606,7 +2299,14 @@
      "buildId": "RKQ1.201217.002",
      "bootloader": "",
      "release": "11",
-     "fingerprint": "OnePlus/OnePlusN100METRO/OnePlusN100METRO:11/RKQ1.201217.002/2108131649:user/release-keys"
+     "fingerprint": "OnePlus/OnePlusN100METRO/OnePlusN100METRO:11/RKQ1.201217.002/2108131649:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "SM4250",
+     "gpu": "Adreno (TM) 610",
+     "screen": "720x1600",
+     "density": "2",
+     "ramGb": "4",
+     "cores": "8"
     },
     {
      "name": "一加 Nord N10 5G（T-Mobile）",
@@ -1621,7 +2321,14 @@
      "buildId": "RKQ1.201217.002",
      "bootloader": "",
      "release": "11",
-     "fingerprint": "OnePlus/OnePlusN10METRO/OnePlusN10METRO:11/RKQ1.201217.002/2108030048:user/release-keys"
+     "fingerprint": "OnePlus/OnePlusN10METRO/OnePlusN10METRO:11/RKQ1.201217.002/2108030048:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "SM6350",
+     "gpu": "Adreno (TM) 619",
+     "screen": "1080x2400",
+     "density": "2.625",
+     "ramGb": "6",
+     "cores": "8"
     },
     {
      "name": "一加 7 Pro",
@@ -1636,7 +2343,14 @@
      "buildId": "QKQ1.190716.003",
      "bootloader": "",
      "release": "10",
-     "fingerprint": "OnePlus/OnePlus7Pro_EEA/OnePlus7Pro:10/QKQ1.190716.003/2101272339:user/release-keys"
+     "fingerprint": "OnePlus/OnePlus7Pro_EEA/OnePlus7Pro:10/QKQ1.190716.003/2101272339:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "SM8150",
+     "gpu": "Adreno (TM) 640",
+     "screen": "1440x3120",
+     "density": "3.5",
+     "ramGb": "8",
+     "cores": "8"
     },
     {
      "name": "一加 7 Pro 5G（T-Mobile）",
@@ -1651,7 +2365,14 @@
      "buildId": "QKQ1.190716.003",
      "bootloader": "",
      "release": "10",
-     "fingerprint": "OnePlus/OnePlus7ProTMO/OnePlus7ProTMO:10/QKQ1.190716.003/2012102113:user/release-keys"
+     "fingerprint": "OnePlus/OnePlus7ProTMO/OnePlus7ProTMO:10/QKQ1.190716.003/2012102113:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "SM8150",
+     "gpu": "Adreno (TM) 640",
+     "screen": "1440x3120",
+     "density": "3.5",
+     "ramGb": "8",
+     "cores": "8"
     },
     {
      "name": "一加 7",
@@ -1666,7 +2387,14 @@
      "buildId": "PKQ1.190110.001",
      "bootloader": "",
      "release": "9",
-     "fingerprint": "OnePlus/OnePlus7/OnePlus7:9/PKQ1.190110.001/1907280700:user/release-keys"
+     "fingerprint": "OnePlus/OnePlus7/OnePlus7:9/PKQ1.190110.001/1907280700:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "SM8150",
+     "gpu": "Adreno (TM) 640",
+     "screen": "1080x2340",
+     "density": "2.625",
+     "ramGb": "6",
+     "cores": "8"
     }
    ]
   },
@@ -1688,7 +2416,14 @@
      "buildId": "NRD90M",
      "bootloader": "",
      "release": "7.0",
-     "fingerprint": "Meizu/MeizuM6s/MeizuM6s:7.0/NRD90M/1576045571:user/release-keys"
+     "fingerprint": "Meizu/MeizuM6s/MeizuM6s:7.0/NRD90M/1576045571:user/release-keys",
+     "socManufacturer": "Mediatek",
+     "socModel": "MT6762",
+     "gpu": "PowerVR Rogue GE8320",
+     "screen": "720x1440",
+     "density": "2",
+     "ramGb": "3",
+     "cores": "8"
     },
     {
      "name": "PRO 7 Plus",
@@ -1703,7 +2438,14 @@
      "buildId": "NRD90M",
      "bootloader": "",
      "release": "7.0",
-     "fingerprint": "Meizu/meizu_PRO7Plus_CN/PRO7Plus:7.0/NRD90M/1571742948:user/release-keys"
+     "fingerprint": "Meizu/meizu_PRO7Plus_CN/PRO7Plus:7.0/NRD90M/1571742948:user/release-keys",
+     "socManufacturer": "Mediatek",
+     "socModel": "MT6762",
+     "gpu": "PowerVR Rogue GE8320",
+     "screen": "720x1440",
+     "density": "2",
+     "ramGb": "3",
+     "cores": "8"
     },
     {
      "name": "PRO 6 Plus",
@@ -1718,7 +2460,14 @@
      "buildId": "NRD90M",
      "bootloader": "",
      "release": "7.0.0",
-     "fingerprint": "Meizu/meizu_PRO6Plus/PRO6Plus:7.0.0/NRD90M/m96.Flyme_7.0.1533805452:user/release-keys"
+     "fingerprint": "Meizu/meizu_PRO6Plus/PRO6Plus:7.0.0/NRD90M/m96.Flyme_7.0.1533805452:user/release-keys",
+     "socManufacturer": "Mediatek",
+     "socModel": "MT6762",
+     "gpu": "PowerVR Rogue GE8320",
+     "screen": "720x1440",
+     "density": "2",
+     "ramGb": "3",
+     "cores": "8"
     },
     {
      "name": "U10",
@@ -1733,7 +2482,14 @@
      "buildId": "MRA58K",
      "bootloader": "",
      "release": "6.0",
-     "fingerprint": "Meizu/meizu_U10/U10:6.0/MRA58K/1501601621:user/release-keys"
+     "fingerprint": "Meizu/meizu_U10/U10:6.0/MRA58K/1501601621:user/release-keys",
+     "socManufacturer": "Mediatek",
+     "socModel": "MT6735",
+     "gpu": "Mali-T720",
+     "screen": "720x1280",
+     "density": "2",
+     "ramGb": "2",
+     "cores": "4"
     },
     {
      "name": "M5c",
@@ -1748,7 +2504,14 @@
      "buildId": "MRA58K",
      "bootloader": "",
      "release": "6.0",
-     "fingerprint": "meizu/meizu_M5c/M5c:6.0/MRA58K/1510330837:user/release-keys"
+     "fingerprint": "meizu/meizu_M5c/M5c:6.0/MRA58K/1510330837:user/release-keys",
+     "socManufacturer": "Mediatek",
+     "socModel": "MT6735",
+     "gpu": "Mali-T720",
+     "screen": "720x1280",
+     "density": "2",
+     "ramGb": "2",
+     "cores": "4"
     },
     {
      "name": "MX4",
@@ -1763,7 +2526,14 @@
      "buildId": "LRX22C",
      "bootloader": "",
      "release": "5.0.1",
-     "fingerprint": "Meizu/meizu_mx4/mx4:5.0.1/LRX22C/m75.Flyme_OS_4.5.7.20151020193529:user/release-keys"
+     "fingerprint": "Meizu/meizu_mx4/mx4:5.0.1/LRX22C/m75.Flyme_OS_4.5.7.20151020193529:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "MSM8226",
+     "gpu": "Adreno (TM) 305",
+     "screen": "720x1280",
+     "density": "2",
+     "ramGb": "1",
+     "cores": "4"
     },
     {
      "name": "MX4 Pro",
@@ -1778,7 +2548,14 @@
      "buildId": "LMY48W",
      "bootloader": "",
      "release": "5.1.1",
-     "fingerprint": "Meizu/meizu_mx4pro/mx4pro:5.1.1/LMY48W/1457086594:user/release-keys"
+     "fingerprint": "Meizu/meizu_mx4pro/mx4pro:5.1.1/LMY48W/1457086594:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "MSM8226",
+     "gpu": "Adreno (TM) 305",
+     "screen": "720x1280",
+     "density": "2",
+     "ramGb": "1",
+     "cores": "4"
     },
     {
      "name": "MX2",
@@ -1793,7 +2570,14 @@
      "buildId": "KTU84P",
      "bootloader": "",
      "release": "4.4.4",
-     "fingerprint": "Meizu/meizu_mx2/mx2:4.4.4/KTU84P/m04x.Flyme_OS_4.2.8.2.20150514204150:user/release-keys"
+     "fingerprint": "Meizu/meizu_mx2/mx2:4.4.4/KTU84P/m04x.Flyme_OS_4.2.8.2.20150514204150:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "MSM8226",
+     "gpu": "Adreno (TM) 305",
+     "screen": "720x1280",
+     "density": "2",
+     "ramGb": "1",
+     "cores": "4"
     }
    ]
   },
@@ -1815,7 +2599,14 @@
      "buildId": "RKQ1.201221.002",
      "bootloader": "",
      "release": "11",
-     "fingerprint": "ZTE/CN_P875A12/P875A12:11/RKQ1.201221.002/20210503.005154:user/release-keys"
+     "fingerprint": "ZTE/CN_P875A12/P875A12:11/RKQ1.201221.002/20210503.005154:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "SM6125",
+     "gpu": "Adreno (TM) 610",
+     "screen": "1080x2340",
+     "density": "2.625",
+     "ramGb": "4",
+     "cores": "8"
     },
     {
      "name": "ZTE A2021",
@@ -1830,7 +2621,14 @@
      "buildId": "QKQ1.200415.002",
      "bootloader": "",
      "release": "10",
-     "fingerprint": "ZTE/CN_P725A12/P725A12:10/QKQ1.200415.002/20200522.150951:user/release-keys"
+     "fingerprint": "ZTE/CN_P725A12/P725A12:10/QKQ1.200415.002/20200522.150951:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "SM6125",
+     "gpu": "Adreno (TM) 610",
+     "screen": "1080x2340",
+     "density": "2.625",
+     "ramGb": "4",
+     "cores": "8"
     },
     {
      "name": "Z5151V",
@@ -1845,7 +2643,14 @@
      "buildId": "OPM1.171019.026",
      "bootloader": "",
      "release": "8.1.0",
-     "fingerprint": "ZTE/VSBL_Z5151V/Z5151:8.1.0/OPM1.171019.026/20190514.155559:user/release-keys"
+     "fingerprint": "ZTE/VSBL_Z5151V/Z5151:8.1.0/OPM1.171019.026/20190514.155559:user/release-keys",
+     "socManufacturer": "Mediatek",
+     "socModel": "MT6762",
+     "gpu": "PowerVR Rogue GE8320",
+     "screen": "720x1440",
+     "density": "2",
+     "ramGb": "3",
+     "cores": "8"
     },
     {
      "name": "Z558VL",
@@ -1860,7 +2665,14 @@
      "buildId": "NMF26V",
      "bootloader": "",
      "release": "7.1.1",
-     "fingerprint": "ZTE/Z558VL/loft:7.1.1/NMF26V/20200113.120821:user/release-keys"
+     "fingerprint": "ZTE/Z558VL/loft:7.1.1/NMF26V/20200113.120821:user/release-keys",
+     "socManufacturer": "Mediatek",
+     "socModel": "MT6762",
+     "gpu": "PowerVR Rogue GE8320",
+     "screen": "720x1440",
+     "density": "2",
+     "ramGb": "3",
+     "cores": "8"
     },
     {
      "name": "Z3001S",
@@ -1875,7 +2687,14 @@
      "buildId": "NMF26V",
      "bootloader": "",
      "release": "7.1.1",
-     "fingerprint": "ZTE/ZTE_SAPPHIRELTE/sapphire4g:7.1.1/NMF26V/20191209.111413:user/release-keys"
+     "fingerprint": "ZTE/ZTE_SAPPHIRELTE/sapphire4g:7.1.1/NMF26V/20191209.111413:user/release-keys",
+     "socManufacturer": "Mediatek",
+     "socModel": "MT6762",
+     "gpu": "PowerVR Rogue GE8320",
+     "screen": "720x1440",
+     "density": "2",
+     "ramGb": "3",
+     "cores": "8"
     },
     {
      "name": "Z839",
@@ -1890,7 +2709,14 @@
      "buildId": "NMF26V",
      "bootloader": "",
      "release": "7.1.1",
-     "fingerprint": "ZTE/Z839/sweet:7.1.1/NMF26V/20190620.173333:user/release-keys"
+     "fingerprint": "ZTE/Z839/sweet:7.1.1/NMF26V/20190620.173333:user/release-keys",
+     "socManufacturer": "Mediatek",
+     "socModel": "MT6762",
+     "gpu": "PowerVR Rogue GE8320",
+     "screen": "720x1440",
+     "density": "2",
+     "ramGb": "3",
+     "cores": "8"
     },
     {
      "name": "N9517",
@@ -1905,7 +2731,14 @@
      "buildId": "NMF26V",
      "bootloader": "",
      "release": "7.1.1",
-     "fingerprint": "ZTE/ZTE_WARP8/warp8:7.1.1/NMF26V/20181018.111136:user/release-keys"
+     "fingerprint": "ZTE/ZTE_WARP8/warp8:7.1.1/NMF26V/20181018.111136:user/release-keys",
+     "socManufacturer": "Mediatek",
+     "socModel": "MT6762",
+     "gpu": "PowerVR Rogue GE8320",
+     "screen": "720x1440",
+     "density": "2",
+     "ramGb": "3",
+     "cores": "8"
     },
     {
      "name": "Z855",
@@ -1920,7 +2753,14 @@
      "buildId": "NMF26V",
      "bootloader": "",
      "release": "7.1.1",
-     "fingerprint": "ZTE/Z855/calbee:7.1.1/NMF26V/20180806.011537:user/release-keys"
+     "fingerprint": "ZTE/Z855/calbee:7.1.1/NMF26V/20180806.011537:user/release-keys",
+     "socManufacturer": "Mediatek",
+     "socModel": "MT6762",
+     "gpu": "PowerVR Rogue GE8320",
+     "screen": "720x1440",
+     "density": "2",
+     "ramGb": "3",
+     "cores": "8"
     },
     {
      "name": "Z899VL",
@@ -1935,7 +2775,14 @@
      "buildId": "NMF26V",
      "bootloader": "",
      "release": "7.1.1",
-     "fingerprint": "ZTE/Z899VL/elden:7.1.1/NMF26V/20170620.054013:user/release-keys"
+     "fingerprint": "ZTE/Z899VL/elden:7.1.1/NMF26V/20170620.054013:user/release-keys",
+     "socManufacturer": "Mediatek",
+     "socModel": "MT6762",
+     "gpu": "PowerVR Rogue GE8320",
+     "screen": "720x1440",
+     "density": "2",
+     "ramGb": "3",
+     "cores": "8"
     }
    ]
   },
@@ -1957,7 +2804,14 @@
      "buildId": "PKQ1.180929.001",
      "bootloader": "",
      "release": "9",
-     "fingerprint": "nubia/NX619J-EEA/NX619J-EEA:9/PKQ1.180929.001/eng.nubia.20190929.101618:user/release-keys"
+     "fingerprint": "nubia/NX619J-EEA/NX619J-EEA:9/PKQ1.180929.001/eng.nubia.20190929.101618:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "SM6125",
+     "gpu": "Adreno (TM) 610",
+     "screen": "1080x2340",
+     "density": "2.625",
+     "ramGb": "4",
+     "cores": "8"
     },
     {
      "name": "NX616J",
@@ -1972,7 +2826,14 @@
      "buildId": "PKQ1.180929.001",
      "bootloader": "",
      "release": "9",
-     "fingerprint": "nubia/NX616J/NX616J:9/PKQ1.180929.001/eng.nubia.20190328.222448:user/release-keys"
+     "fingerprint": "nubia/NX616J/NX616J:9/PKQ1.180929.001/eng.nubia.20190328.222448:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "SM6125",
+     "gpu": "Adreno (TM) 610",
+     "screen": "1080x2340",
+     "density": "2.625",
+     "ramGb": "4",
+     "cores": "8"
     },
     {
      "name": "NX611J",
@@ -1987,7 +2848,14 @@
      "buildId": "OPM1.171019.011",
      "bootloader": "",
      "release": "8.1.0",
-     "fingerprint": "nubia/NX611J/NX611J:8.1.0/OPM1.171019.011/nubia.20180624.201531:user/release-keys"
+     "fingerprint": "nubia/NX611J/NX611J:8.1.0/OPM1.171019.011/nubia.20180624.201531:user/release-keys",
+     "socManufacturer": "Mediatek",
+     "socModel": "MT6762",
+     "gpu": "PowerVR Rogue GE8320",
+     "screen": "720x1440",
+     "density": "2",
+     "ramGb": "3",
+     "cores": "8"
     },
     {
      "name": "NX563J",
@@ -2002,7 +2870,14 @@
      "buildId": "NMF26X",
      "bootloader": "",
      "release": "7.1.1",
-     "fingerprint": "nubia/NX563J/NX563J:7.1.1/NMF26X/eng.nubia.20171019.101529:user/release-keys"
+     "fingerprint": "nubia/NX563J/NX563J:7.1.1/NMF26X/eng.nubia.20171019.101529:user/release-keys",
+     "socManufacturer": "Mediatek",
+     "socModel": "MT6762",
+     "gpu": "PowerVR Rogue GE8320",
+     "screen": "720x1440",
+     "density": "2",
+     "ramGb": "3",
+     "cores": "8"
     },
     {
      "name": "NX40X",
@@ -2017,7 +2892,14 @@
      "buildId": "JDQ39",
      "bootloader": "",
      "release": "4.2.2",
-     "fingerprint": "nubia/NX40X/NX40X:4.2.2/JDQ39/eng.nubia.20130807.122219:user/release-keys"
+     "fingerprint": "nubia/NX40X/NX40X:4.2.2/JDQ39/eng.nubia.20130807.122219:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "MSM8226",
+     "gpu": "Adreno (TM) 305",
+     "screen": "720x1280",
+     "density": "2",
+     "ramGb": "1",
+     "cores": "4"
     }
    ]
   },
@@ -2039,7 +2921,14 @@
      "buildId": "SP1A.210812.016",
      "bootloader": "",
      "release": "12",
-     "fingerprint": "Infinix/TSSI/FULL-64:12/SP1A.210812.016/230314V467:user/release-keys"
+     "fingerprint": "Infinix/TSSI/FULL-64:12/SP1A.210812.016/230314V467:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "SM6375",
+     "gpu": "Adreno (TM) 619",
+     "screen": "1080x2400",
+     "density": "2.625",
+     "ramGb": "6",
+     "cores": "8"
     },
     {
      "name": "Infinix X657B",
@@ -2054,7 +2943,14 @@
      "buildId": "RP1A.200720.011",
      "bootloader": "",
      "release": "11",
-     "fingerprint": "Infinix/TSSI/AGo-32:11/RP1A.200720.011/221121V701:user/release-keys"
+     "fingerprint": "Infinix/TSSI/AGo-32:11/RP1A.200720.011/221121V701:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "SM6125",
+     "gpu": "Adreno (TM) 610",
+     "screen": "1080x2340",
+     "density": "2.625",
+     "ramGb": "4",
+     "cores": "8"
     },
     {
      "name": "Infinix X690B",
@@ -2069,7 +2965,14 @@
      "buildId": "QP1A.190711.020",
      "bootloader": "",
      "release": "10",
-     "fingerprint": "Infinix/X690B-GL/Infinix-X690B:10/QP1A.190711.020/DE-GL-220215V356:user/release-keys"
+     "fingerprint": "Infinix/X690B-GL/Infinix-X690B:10/QP1A.190711.020/DE-GL-220215V356:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "SM6125",
+     "gpu": "Adreno (TM) 610",
+     "screen": "1080x2340",
+     "density": "2.625",
+     "ramGb": "4",
+     "cores": "8"
     },
     {
      "name": "Infinix X650D",
@@ -2084,7 +2987,14 @@
      "buildId": "PPR1.180610.011",
      "bootloader": "",
      "release": "9",
-     "fingerprint": "Infinix/H6113/Infinix-X650D:9/PPR1.180610.011/KLN-191228V126:user/release-keys"
+     "fingerprint": "Infinix/H6113/Infinix-X650D:9/PPR1.180610.011/KLN-191228V126:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "SM6125",
+     "gpu": "Adreno (TM) 610",
+     "screen": "1080x2340",
+     "density": "2.625",
+     "ramGb": "4",
+     "cores": "8"
     },
     {
      "name": "Infinix HOT 3 LTE",
@@ -2099,7 +3009,14 @@
      "buildId": "LMY47V",
      "bootloader": "",
      "release": "5.1.1",
-     "fingerprint": "INFINIX/X553/INFINIX-X553-A1:5.1.1/LMY47V/X553-W82918A2-L-160913V4:user/release-keys"
+     "fingerprint": "INFINIX/X553/INFINIX-X553-A1:5.1.1/LMY47V/X553-W82918A2-L-160913V4:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "MSM8226",
+     "gpu": "Adreno (TM) 305",
+     "screen": "720x1280",
+     "density": "2",
+     "ramGb": "1",
+     "cores": "4"
     }
    ]
   },
@@ -2121,7 +3038,14 @@
      "buildId": "T1SSMS33M.1-121-4-1",
      "bootloader": "",
      "release": "13",
-     "fingerprint": "motorola/miami_g/miami:13/T1SSMS33M.1-121-4-1/90f43:user/release-keys"
+     "fingerprint": "motorola/miami_g/miami:13/T1SSMS33M.1-121-4-1/90f43:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "SM6375",
+     "gpu": "Adreno (TM) 619",
+     "screen": "1080x2400",
+     "density": "2.625",
+     "ramGb": "8",
+     "cores": "8"
     },
     {
      "name": "motorola edge 2023",
@@ -2136,7 +3060,14 @@
      "buildId": "T2TT33M.60-27",
      "bootloader": "",
      "release": "13",
-     "fingerprint": "motorola/aion_g_sys/aion:13/T2TT33M.60-27/6a302a:user/release-keys"
+     "fingerprint": "motorola/aion_g_sys/aion:13/T2TT33M.60-27/6a302a:user/release-keys",
+     "socManufacturer": "Mediatek",
+     "socModel": "MT6877V",
+     "gpu": "Mali-G68 MC4",
+     "screen": "1080x2400",
+     "density": "2.625",
+     "ramGb": "8",
+     "cores": "8"
     },
     {
      "name": "moto g power 5G - 2023",
@@ -2151,7 +3082,14 @@
      "buildId": "T1TO33M.33-45",
      "bootloader": "",
      "release": "13",
-     "fingerprint": "motorola/devonn_g_sys/devonn:13/T1TO33M.33-45/b36f10:user/release-keys"
+     "fingerprint": "motorola/devonn_g_sys/devonn:13/T1TO33M.33-45/b36f10:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "SM4375",
+     "gpu": "Adreno (TM) 619",
+     "screen": "1080x2400",
+     "density": "2.625",
+     "ramGb": "4",
+     "cores": "8"
     },
     {
      "name": "moto g power (2022)",
@@ -2166,7 +3104,14 @@
      "buildId": "S3RQS32.20-42-10-2",
      "bootloader": "",
      "release": "12",
-     "fingerprint": "motorola/tonga_g/tonga:12/S3RQS32.20-42-10-2/33be1:user/release-keys"
+     "fingerprint": "motorola/tonga_g/tonga:12/S3RQS32.20-42-10-2/33be1:user/release-keys",
+     "socManufacturer": "Mediatek",
+     "socModel": "MT6765",
+     "gpu": "PowerVR Rogue GE8320",
+     "screen": "720x1600",
+     "density": "2",
+     "ramGb": "4",
+     "cores": "8"
     },
     {
      "name": "moto g(9) plus",
@@ -2181,7 +3126,14 @@
      "buildId": "RPAS31.Q2-59-17-4-5-5",
      "bootloader": "",
      "release": "11",
-     "fingerprint": "motorola/odessa_retail/odessa:11/RPAS31.Q2-59-17-4-5-5/af8e3:user/release-keys"
+     "fingerprint": "motorola/odessa_retail/odessa:11/RPAS31.Q2-59-17-4-5-5/af8e3:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "SM7125",
+     "gpu": "Adreno (TM) 618",
+     "screen": "1080x2340",
+     "density": "2.625",
+     "ramGb": "4",
+     "cores": "8"
     },
     {
      "name": "moto g pro",
@@ -2196,7 +3148,14 @@
      "buildId": "RPRS31.Q4U-20-36",
      "bootloader": "",
      "release": "11",
-     "fingerprint": "motorola/sofiap_ao/sofiap_sprout:11/RPRS31.Q4U-20-36/f72e82:user/release-keys"
+     "fingerprint": "motorola/sofiap_ao/sofiap_sprout:11/RPRS31.Q4U-20-36/f72e82:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "SM6150",
+     "gpu": "Adreno (TM) 612",
+     "screen": "1080x2300",
+     "density": "2.625",
+     "ramGb": "4",
+     "cores": "8"
     },
     {
      "name": "motorola edge",
@@ -2211,7 +3170,14 @@
      "buildId": "RPDS31.Q4U-39-26-4-4",
      "bootloader": "",
      "release": "11",
-     "fingerprint": "motorola/racer_retail/racer:11/RPDS31.Q4U-39-26-4-4/802e72:user/release-keys"
+     "fingerprint": "motorola/racer_retail/racer:11/RPDS31.Q4U-39-26-4-4/802e72:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "SM7250",
+     "gpu": "Adreno (TM) 620",
+     "screen": "1080x2340",
+     "density": "2.625",
+     "ramGb": "6",
+     "cores": "8"
     },
     {
      "name": "motorola one action",
@@ -2226,7 +3192,14 @@
      "buildId": "QSBS30.62-17-17-10",
      "bootloader": "",
      "release": "10",
-     "fingerprint": "motorola/troika_retail/troika_sprout:10/QSBS30.62-17-17-10/169a7:user/release-keys"
+     "fingerprint": "motorola/troika_retail/troika_sprout:10/QSBS30.62-17-17-10/169a7:user/release-keys",
+     "socManufacturer": "Samsung",
+     "socModel": "exynos9609",
+     "gpu": "Mali-G72",
+     "screen": "1080x2520",
+     "density": "2.625",
+     "ramGb": "4",
+     "cores": "8"
     },
     {
      "name": "motorola one fusion",
@@ -2241,7 +3214,14 @@
      "buildId": "QPL30.62-23-2",
      "bootloader": "",
      "release": "10",
-     "fingerprint": "motorola/astro_retail/astro:10/QPL30.62-23-2/f7942:user/release-keys"
+     "fingerprint": "motorola/astro_retail/astro:10/QPL30.62-23-2/f7942:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "SM6125",
+     "gpu": "Adreno (TM) 610",
+     "screen": "1080x2340",
+     "density": "2.625",
+     "ramGb": "4",
+     "cores": "8"
     },
     {
      "name": "moto g(8)",
@@ -2256,7 +3236,14 @@
      "buildId": "QPJ30.53-16",
      "bootloader": "",
      "release": "10",
-     "fingerprint": "motorola/rav_retail/rav:10/QPJ30.53-16/23451:user/release-keys"
+     "fingerprint": "motorola/rav_retail/rav:10/QPJ30.53-16/23451:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "SM6125",
+     "gpu": "Adreno (TM) 610",
+     "screen": "720x1600",
+     "density": "2",
+     "ramGb": "4",
+     "cores": "8"
     }
    ]
   },
@@ -2278,7 +3265,14 @@
      "buildId": "47.2.A.11.228",
      "bootloader": "",
      "release": "9",
-     "fingerprint": "Sony/G8441/G8441:9/47.2.A.11.228/3311891731:user/release-keys"
+     "fingerprint": "Sony/G8441/G8441:9/47.2.A.11.228/3311891731:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "SM6125",
+     "gpu": "Adreno (TM) 610",
+     "screen": "1080x2340",
+     "density": "2.625",
+     "ramGb": "4",
+     "cores": "8"
     },
     {
      "name": "Xperia Z3 Compact",
@@ -2293,7 +3287,14 @@
      "buildId": "23.5.A.1.291",
      "bootloader": "",
      "release": "6.0.1",
-     "fingerprint": "Sony/D5803/D5803:6.0.1/23.5.A.1.291/2769308465:user/release-keys"
+     "fingerprint": "Sony/D5803/D5803:6.0.1/23.5.A.1.291/2769308465:user/release-keys",
+     "socManufacturer": "Mediatek",
+     "socModel": "MT6735",
+     "gpu": "Mali-T720",
+     "screen": "720x1280",
+     "density": "2",
+     "ramGb": "2",
+     "cores": "4"
     },
     {
      "name": "Xperia Z3",
@@ -2308,7 +3309,14 @@
      "buildId": "23.5.A.1.291",
      "bootloader": "",
      "release": "6.0.1",
-     "fingerprint": "Sony/D6603/D6603:6.0.1/23.5.A.1.291/2769308465:user/release-keys"
+     "fingerprint": "Sony/D6603/D6603:6.0.1/23.5.A.1.291/2769308465:user/release-keys",
+     "socManufacturer": "Mediatek",
+     "socModel": "MT6735",
+     "gpu": "Mali-T720",
+     "screen": "720x1280",
+     "density": "2",
+     "ramGb": "2",
+     "cores": "4"
     },
     {
      "name": "Xperia M2 Aqua",
@@ -2323,7 +3331,14 @@
      "buildId": "18.6.A.0.182",
      "bootloader": "",
      "release": "5.1.1",
-     "fingerprint": "Sony/D2302/D2302:5.1.1/18.6.A.0.182/1643041205:user/release-keys"
+     "fingerprint": "Sony/D2302/D2302:5.1.1/18.6.A.0.182/1643041205:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "MSM8226",
+     "gpu": "Adreno (TM) 305",
+     "screen": "720x1280",
+     "density": "2",
+     "ramGb": "1",
+     "cores": "4"
     },
     {
      "name": "Xperia Z Ultra",
@@ -2338,7 +3353,14 @@
      "buildId": "14.6.A.0.368",
      "bootloader": "",
      "release": "5.1.1",
-     "fingerprint": "Sony/C6802/C6802:5.1.1/14.6.A.0.368/331501306:user/release-keys"
+     "fingerprint": "Sony/C6802/C6802:5.1.1/14.6.A.0.368/331501306:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "MSM8226",
+     "gpu": "Adreno (TM) 305",
+     "screen": "720x1280",
+     "density": "2",
+     "ramGb": "1",
+     "cores": "4"
     },
     {
      "name": "Xperia Z2",
@@ -2353,7 +3375,14 @@
      "buildId": "23.4.A.1.200",
      "bootloader": "",
      "release": "5.1.1",
-     "fingerprint": "Sony/D6503/D6503:5.1.1/23.4.A.1.200/3118038657:user/release-keys"
+     "fingerprint": "Sony/D6503/D6503:5.1.1/23.4.A.1.200/3118038657:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "MSM8226",
+     "gpu": "Adreno (TM) 305",
+     "screen": "720x1280",
+     "density": "2",
+     "ramGb": "1",
+     "cores": "4"
     },
     {
      "name": "Xperia Z1",
@@ -2368,7 +3397,14 @@
      "buildId": "14.5.A.0.242",
      "bootloader": "",
      "release": "5.0.2",
-     "fingerprint": "Sony/C6902/C6902:5.0.2/14.5.A.0.242/2953600412:user/release-keys"
+     "fingerprint": "Sony/C6902/C6902:5.0.2/14.5.A.0.242/2953600412:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "MSM8226",
+     "gpu": "Adreno (TM) 305",
+     "screen": "720x1280",
+     "density": "2",
+     "ramGb": "1",
+     "cores": "4"
     },
     {
      "name": "E2312",
@@ -2383,7 +3419,14 @@
      "buildId": "26.1.B.2.147",
      "bootloader": "",
      "release": "5.0",
-     "fingerprint": "Sony/E2312/E2312:5.0/26.1.B.2.147/2665676838:user/release-keys"
+     "fingerprint": "Sony/E2312/E2312:5.0/26.1.B.2.147/2665676838:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "MSM8226",
+     "gpu": "Adreno (TM) 305",
+     "screen": "720x1280",
+     "density": "2",
+     "ramGb": "1",
+     "cores": "4"
     },
     {
      "name": "C5502",
@@ -2398,7 +3441,14 @@
      "buildId": "10.6.A.0.454",
      "bootloader": "",
      "release": "5.0.2",
-     "fingerprint": "Sony/C5502/C5502:5.0.2/10.6.A.0.454/266452109:user/release-keys"
+     "fingerprint": "Sony/C5502/C5502:5.0.2/10.6.A.0.454/266452109:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "MSM8226",
+     "gpu": "Adreno (TM) 305",
+     "screen": "720x1280",
+     "density": "2",
+     "ramGb": "1",
+     "cores": "4"
     }
    ]
   },
@@ -2420,7 +3470,14 @@
      "buildId": "PPR1.180610.009",
      "bootloader": "",
      "release": "9",
-     "fingerprint": "asus/WW_Z01KD/ASUS_Z01KD_1:9/PPR1.180610.009/16.0620.1912.23-0:user/release-keys"
+     "fingerprint": "asus/WW_Z01KD/ASUS_Z01KD_1:9/PPR1.180610.009/16.0620.1912.23-0:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "SM6125",
+     "gpu": "Adreno (TM) 610",
+     "screen": "1080x2340",
+     "density": "2.625",
+     "ramGb": "4",
+     "cores": "8"
     },
     {
      "name": "ASUS_X008DC",
@@ -2435,7 +3492,14 @@
      "buildId": "NRD90M",
      "bootloader": "",
      "release": "7.0",
-     "fingerprint": "asus/US_Phone/ASUS_X008_1:7.0/NRD90M/US_Phone-14.14.1808.121-20180803:user/release-keys"
+     "fingerprint": "asus/US_Phone/ASUS_X008_1:7.0/NRD90M/US_Phone-14.14.1808.121-20180803:user/release-keys",
+     "socManufacturer": "Mediatek",
+     "socModel": "MT6762",
+     "gpu": "PowerVR Rogue GE8320",
+     "screen": "720x1440",
+     "density": "2",
+     "ramGb": "3",
+     "cores": "8"
     },
     {
      "name": "ASUS_A002A",
@@ -2450,7 +3514,14 @@
      "buildId": "NRD90M",
      "bootloader": "",
      "release": "7.0",
-     "fingerprint": "asus/VZW_ASUS_A002A/ASUS_A002_1:7.0/NRD90M/VZW_ASUS_A002A-V3.8.3-20180820:user/release-keys"
+     "fingerprint": "asus/VZW_ASUS_A002A/ASUS_A002_1:7.0/NRD90M/VZW_ASUS_A002A-V3.8.3-20180820:user/release-keys",
+     "socManufacturer": "Mediatek",
+     "socModel": "MT6762",
+     "gpu": "PowerVR Rogue GE8320",
+     "screen": "720x1440",
+     "density": "2",
+     "ramGb": "3",
+     "cores": "8"
     },
     {
      "name": "ASUS_Z01HD",
@@ -2465,7 +3536,14 @@
      "buildId": "NMF26F",
      "bootloader": "",
      "release": "7.1.1",
-     "fingerprint": "asus/WW_Z01H/ASUS_Z01H_1:7.1.1/NMF26F/WW_user_71.60.139.30_20180306:user/release-keys"
+     "fingerprint": "asus/WW_Z01H/ASUS_Z01H_1:7.1.1/NMF26F/WW_user_71.60.139.30_20180306:user/release-keys",
+     "socManufacturer": "Mediatek",
+     "socModel": "MT6762",
+     "gpu": "PowerVR Rogue GE8320",
+     "screen": "720x1440",
+     "density": "2",
+     "ramGb": "3",
+     "cores": "8"
     },
     {
      "name": "ASUS_X00GD",
@@ -2480,7 +3558,14 @@
      "buildId": "NRD90M",
      "bootloader": "",
      "release": "7.0",
-     "fingerprint": "asus/IN_X00G/ASUS_X00G_1:7.0/NRD90M/IN_X00G-14.02.1704.20-20170505:user/release-keys"
+     "fingerprint": "asus/IN_X00G/ASUS_X00G_1:7.0/NRD90M/IN_X00G-14.02.1704.20-20170505:user/release-keys",
+     "socManufacturer": "Mediatek",
+     "socModel": "MT6762",
+     "gpu": "PowerVR Rogue GE8320",
+     "screen": "720x1440",
+     "density": "2",
+     "ramGb": "3",
+     "cores": "8"
     },
     {
      "name": "ASUS_X00AD",
@@ -2495,7 +3580,14 @@
      "buildId": "MMB29M",
      "bootloader": "",
      "release": "6.0.1",
-     "fingerprint": "asus/WW_Phone/ASUS_X00AD_2:6.0.1/MMB29M/13.0.0.321-20180626:user/release-keys"
+     "fingerprint": "asus/WW_Phone/ASUS_X00AD_2:6.0.1/MMB29M/13.0.0.321-20180626:user/release-keys",
+     "socManufacturer": "Mediatek",
+     "socModel": "MT6735",
+     "gpu": "Mali-T720",
+     "screen": "720x1280",
+     "density": "2",
+     "ramGb": "2",
+     "cores": "4"
     },
     {
      "name": "ASUS_Z010DD",
@@ -2510,7 +3602,14 @@
      "buildId": "MMB29P",
      "bootloader": "",
      "release": "6.0.1",
-     "fingerprint": "asus/WW_Phone/ASUS_Z010_2:6.0.1/MMB29P/13.8.26.98-20170502:user/release-keys"
+     "fingerprint": "asus/WW_Phone/ASUS_Z010_2:6.0.1/MMB29P/13.8.26.98-20170502:user/release-keys",
+     "socManufacturer": "Mediatek",
+     "socModel": "MT6735",
+     "gpu": "Mali-T720",
+     "screen": "720x1280",
+     "density": "2",
+     "ramGb": "2",
+     "cores": "4"
     },
     {
      "name": "ASUS_Z00TD",
@@ -2525,7 +3624,14 @@
      "buildId": "MMB29P",
      "bootloader": "",
      "release": "6.0.1",
-     "fingerprint": "asus/WW_Z00T/ASUS_Z00T:6.0.1/MMB29P/WW_user_21.40.1220.1998_20161230:user/release-keys"
+     "fingerprint": "asus/WW_Z00T/ASUS_Z00T:6.0.1/MMB29P/WW_user_21.40.1220.1998_20161230:user/release-keys",
+     "socManufacturer": "Mediatek",
+     "socModel": "MT6735",
+     "gpu": "Mali-T720",
+     "screen": "720x1280",
+     "density": "2",
+     "ramGb": "2",
+     "cores": "4"
     },
     {
      "name": "ASUS_Z00A",
@@ -2540,7 +3646,14 @@
      "buildId": "MMB29P",
      "bootloader": "",
      "release": "6.0.1",
-     "fingerprint": "asus/WW_Z00A/Z00A:6.0.1/MMB29P/4.21.40.61_20160603_3939_user:user/release-keys"
+     "fingerprint": "asus/WW_Z00A/Z00A:6.0.1/MMB29P/4.21.40.61_20160603_3939_user:user/release-keys",
+     "socManufacturer": "Mediatek",
+     "socModel": "MT6735",
+     "gpu": "Mali-T720",
+     "screen": "720x1280",
+     "density": "2",
+     "ramGb": "2",
+     "cores": "4"
     }
    ]
   },
@@ -2562,7 +3675,14 @@
      "buildId": "QP1A.190711.020",
      "bootloader": "",
      "release": "10",
-     "fingerprint": "LENOVO/Helios/Helios:10/1.2.2/LenovoCD-24502F_ROW_2106100619:user/release-keys"
+     "fingerprint": "LENOVO/Helios/Helios:10/1.2.2/LenovoCD-24502F_ROW_2106100619:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "SM6125",
+     "gpu": "Adreno (TM) 610",
+     "screen": "1080x2340",
+     "density": "2.625",
+     "ramGb": "4",
+     "cores": "8"
     },
     {
      "name": "701LV",
@@ -2577,7 +3697,14 @@
      "buildId": "NMF26F",
      "bootloader": "",
      "release": "7.1.1",
-     "fingerprint": "Lenovo/701LV/701LV:7.1.1/NMF26F/701LV_S025_171215:user/release-keys"
+     "fingerprint": "Lenovo/701LV/701LV:7.1.1/NMF26F/701LV_S025_171215:user/release-keys",
+     "socManufacturer": "Mediatek",
+     "socModel": "MT6762",
+     "gpu": "PowerVR Rogue GE8320",
+     "screen": "720x1440",
+     "density": "2",
+     "ramGb": "3",
+     "cores": "8"
     },
     {
      "name": "Lenovo YB1-X90L",
@@ -2592,7 +3719,14 @@
      "buildId": "NMF26X",
      "bootloader": "",
      "release": "7.1.1",
-     "fingerprint": "Lenovo/yeti_10_row_lte/yeti:7.1.1/NMF26X/LenovoYB1-X90L_S110085_171017:user/release-keys"
+     "fingerprint": "Lenovo/yeti_10_row_lte/yeti:7.1.1/NMF26X/LenovoYB1-X90L_S110085_171017:user/release-keys",
+     "socManufacturer": "Mediatek",
+     "socModel": "MT6762",
+     "gpu": "PowerVR Rogue GE8320",
+     "screen": "720x1440",
+     "density": "2",
+     "ramGb": "3",
+     "cores": "8"
     },
     {
      "name": "Lenovo A7020a48",
@@ -2607,7 +3741,14 @@
      "buildId": "MRA58K",
      "bootloader": "",
      "release": "6.0",
-     "fingerprint": "Lenovo/k52_a48/A7020a48:6.0/MRA58K/A7020a48_S401_190328_ROW:user/release-keys"
+     "fingerprint": "Lenovo/k52_a48/A7020a48:6.0/MRA58K/A7020a48_S401_190328_ROW:user/release-keys",
+     "socManufacturer": "Mediatek",
+     "socModel": "MT6735",
+     "gpu": "Mali-T720",
+     "screen": "720x1280",
+     "density": "2",
+     "ramGb": "2",
+     "cores": "4"
     },
     {
      "name": "Lenovo K50-t5",
@@ -2622,7 +3763,14 @@
      "buildId": "MRA58K",
      "bootloader": "",
      "release": "6.0",
-     "fingerprint": "Lenovo/aio_otfp_m/aio_otfp_m:6.0/MRA58K/R1467020928.06271749:user/release-keys"
+     "fingerprint": "Lenovo/aio_otfp_m/aio_otfp_m:6.0/MRA58K/R1467020928.06271749:user/release-keys",
+     "socManufacturer": "Mediatek",
+     "socModel": "MT6735",
+     "gpu": "Mali-T720",
+     "screen": "720x1280",
+     "density": "2",
+     "ramGb": "2",
+     "cores": "4"
     },
     {
      "name": "Lenovo A7000-a",
@@ -2637,7 +3785,14 @@
      "buildId": "MRA58K",
      "bootloader": "",
      "release": "6.0",
-     "fingerprint": "Lenovo/aio_row/A7000-a:6.0/MRA58K/A7000-a_S228_160621_ROW:user/release-keys"
+     "fingerprint": "Lenovo/aio_row/A7000-a:6.0/MRA58K/A7000-a_S228_160621_ROW:user/release-keys",
+     "socManufacturer": "Mediatek",
+     "socModel": "MT6735",
+     "gpu": "Mali-T720",
+     "screen": "720x1280",
+     "density": "2",
+     "ramGb": "2",
+     "cores": "4"
     },
     {
      "name": "Lenovo PB1-770M",
@@ -2652,7 +3807,14 @@
      "buildId": "S100",
      "bootloader": "",
      "release": "5.1.1",
-     "fingerprint": "Lenovo/PB1-770M/PB1-770M:5.1.1/S100/PB1-770M_S000409_160923_ROW:user/release-keys"
+     "fingerprint": "Lenovo/PB1-770M/PB1-770M:5.1.1/S100/PB1-770M_S000409_160923_ROW:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "MSM8226",
+     "gpu": "Adreno (TM) 305",
+     "screen": "720x1280",
+     "density": "2",
+     "ramGb": "1",
+     "cores": "4"
     },
     {
      "name": "Lenovo A6000",
@@ -2667,7 +3829,14 @@
      "buildId": "LRX22G",
      "bootloader": "",
      "release": "5.0.2",
-     "fingerprint": "Lenovo/Kraft-A6000/Kraft-A6000:5.0.2/LRX22G/Kraft-A6000_S062_161223:user/release-keys"
+     "fingerprint": "Lenovo/Kraft-A6000/Kraft-A6000:5.0.2/LRX22G/Kraft-A6000_S062_161223:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "MSM8226",
+     "gpu": "Adreno (TM) 305",
+     "screen": "720x1280",
+     "density": "2",
+     "ramGb": "1",
+     "cores": "4"
     },
     {
      "name": "Lenovo Z90a40",
@@ -2682,7 +3851,14 @@
      "buildId": "LMY47O",
      "bootloader": "",
      "release": "5.1",
-     "fingerprint": "Lenovo/zoom_row/zoom_row:5.1/LMY47O/Z90a40_S226_151022_ROW:user/release-keys"
+     "fingerprint": "Lenovo/zoom_row/zoom_row:5.1/LMY47O/Z90a40_S226_151022_ROW:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "MSM8226",
+     "gpu": "Adreno (TM) 305",
+     "screen": "720x1280",
+     "density": "2",
+     "ramGb": "1",
+     "cores": "4"
     }
    ]
   },
@@ -2704,7 +3880,14 @@
      "buildId": "PQ2A.190205.003",
      "bootloader": "",
      "release": "9",
-     "fingerprint": "htc/exouhl_00617/htc_exouhl:9/PQ2A.190205.003/1109191.2:user/release-keys"
+     "fingerprint": "htc/exouhl_00617/htc_exouhl:9/PQ2A.190205.003/1109191.2:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "SM6125",
+     "gpu": "Adreno (TM) 610",
+     "screen": "1080x2340",
+     "density": "2.625",
+     "ramGb": "4",
+     "cores": "8"
     },
     {
      "name": "htc_a16ul",
@@ -2719,7 +3902,14 @@
      "buildId": "MMB29M",
      "bootloader": "",
      "release": "6.0.1",
-     "fingerprint": "htc/a16ul_01550/htc_a16ul:6.0.1/MMB29M/854277.14:user/release-keys"
+     "fingerprint": "htc/a16ul_01550/htc_a16ul:6.0.1/MMB29M/854277.14:user/release-keys",
+     "socManufacturer": "Mediatek",
+     "socModel": "MT6735",
+     "gpu": "Mali-T720",
+     "screen": "720x1280",
+     "density": "2",
+     "ramGb": "2",
+     "cores": "4"
     },
     {
      "name": "htc_a13wl",
@@ -2734,7 +3924,14 @@
      "buildId": "LMY47O",
      "bootloader": "",
      "release": "5.1",
-     "fingerprint": "htc/HTCDesire526vzw/htc_a13wl:5.1/LMY47O/569777.2:user/release-keys"
+     "fingerprint": "htc/HTCDesire526vzw/htc_a13wl:5.1/LMY47O/569777.2:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "MSM8226",
+     "gpu": "Adreno (TM) 305",
+     "screen": "720x1280",
+     "density": "2",
+     "ramGb": "1",
+     "cores": "4"
     },
     {
      "name": "HTC One_M8",
@@ -2749,7 +3946,14 @@
      "buildId": "LRX22G",
      "bootloader": "",
      "release": "5.0.2",
-     "fingerprint": "htc/cingular_us/htc_m8:5.0.2/LRX22G/511189.8:user/release-keys"
+     "fingerprint": "htc/cingular_us/htc_m8:5.0.2/LRX22G/511189.8:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "MSM8226",
+     "gpu": "Adreno (TM) 305",
+     "screen": "720x1280",
+     "density": "2",
+     "ramGb": "1",
+     "cores": "4"
     },
     {
      "name": "HTC One_M8 dual sim",
@@ -2764,7 +3968,14 @@
      "buildId": "LRX22G",
      "bootloader": "",
      "release": "5.0.2",
-     "fingerprint": "htc/htc_europe/htc_m8dug:5.0.2/LRX22G/499095.15:user/release-keys"
+     "fingerprint": "htc/htc_europe/htc_m8dug:5.0.2/LRX22G/499095.15:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "MSM8226",
+     "gpu": "Adreno (TM) 305",
+     "screen": "720x1280",
+     "density": "2",
+     "ramGb": "1",
+     "cores": "4"
     },
     {
      "name": "HTC One",
@@ -2779,7 +3990,14 @@
      "buildId": "LRX22G",
      "bootloader": "",
      "release": "5.0.2",
-     "fingerprint": "htc/htc_europe/m7:5.0.2/LRX22G/482424.130:user/release-keys"
+     "fingerprint": "htc/htc_europe/m7:5.0.2/LRX22G/482424.130:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "MSM8226",
+     "gpu": "Adreno (TM) 305",
+     "screen": "720x1280",
+     "density": "2",
+     "ramGb": "1",
+     "cores": "4"
     },
     {
      "name": "HTC Desire 320",
@@ -2794,7 +4012,14 @@
      "buildId": "KOT49H",
      "bootloader": "",
      "release": "4.4.2",
-     "fingerprint": "htc/a32mg_htc_europe/htc_a32mg_dug:4.4.2/KOT49H/378:user/release-keys"
+     "fingerprint": "htc/a32mg_htc_europe/htc_a32mg_dug:4.4.2/KOT49H/378:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "MSM8226",
+     "gpu": "Adreno (TM) 305",
+     "screen": "720x1280",
+     "density": "2",
+     "ramGb": "1",
+     "cores": "4"
     },
     {
      "name": "HTC Desire 510",
@@ -2809,7 +4034,14 @@
      "buildId": "KTU84L",
      "bootloader": "",
      "release": "4.4.3",
-     "fingerprint": "htc/htc_europe/htc_a11ul:4.4.3/KTU84L/407309.7:user/release-keys"
+     "fingerprint": "htc/htc_europe/htc_a11ul:4.4.3/KTU84L/407309.7:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "MSM8226",
+     "gpu": "Adreno (TM) 305",
+     "screen": "720x1280",
+     "density": "2",
+     "ramGb": "1",
+     "cores": "4"
     },
     {
      "name": "HTC Desire 816G dual sim",
@@ -2824,7 +4056,14 @@
      "buildId": "KOT49H",
      "bootloader": "",
      "release": "4.4.2",
-     "fingerprint": "htc/a5mgp_dug_htc_europe/htc_a5mgp_dug:4.4.2/KOT49H/87.3:user/release-keys"
+     "fingerprint": "htc/a5mgp_dug_htc_europe/htc_a5mgp_dug:4.4.2/KOT49H/87.3:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "MSM8226",
+     "gpu": "Adreno (TM) 305",
+     "screen": "720x1280",
+     "density": "2",
+     "ramGb": "1",
+     "cores": "4"
     }
    ]
   },
@@ -2846,7 +4085,14 @@
      "buildId": "SKQ1.211103.001",
      "bootloader": "",
      "release": "12",
-     "fingerprint": "lge/caymanslm/caymanslm:12/SKQ1.211103.001/231250317a5f6:user/release-keys"
+     "fingerprint": "lge/caymanslm/caymanslm:12/SKQ1.211103.001/231250317a5f6:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "SM6375",
+     "gpu": "Adreno (TM) 619",
+     "screen": "1080x2400",
+     "density": "2.625",
+     "ramGb": "6",
+     "cores": "8"
     },
     {
      "name": "LG Wing",
@@ -2861,7 +4107,14 @@
      "buildId": "SKQ1.211103.001",
      "bootloader": "",
      "release": "12",
-     "fingerprint": "lge/winglm/winglm:12/SKQ1.211103.001/2220212034ac7:user/release-keys"
+     "fingerprint": "lge/winglm/winglm:12/SKQ1.211103.001/2220212034ac7:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "SM6375",
+     "gpu": "Adreno (TM) 619",
+     "screen": "1080x2400",
+     "density": "2.625",
+     "ramGb": "6",
+     "cores": "8"
     },
     {
      "name": "LG V20",
@@ -2876,7 +4129,14 @@
      "buildId": "OPR1.170623.032",
      "bootloader": "",
      "release": "8.0.0",
-     "fingerprint": "lge/elsa_tmo_us/elsa:8.0.0/OPR1.170623.032/1831917495b33:user/release-keys"
+     "fingerprint": "lge/elsa_tmo_us/elsa:8.0.0/OPR1.170623.032/1831917495b33:user/release-keys",
+     "socManufacturer": "Mediatek",
+     "socModel": "MT6762",
+     "gpu": "PowerVR Rogue GE8320",
+     "screen": "720x1440",
+     "density": "2",
+     "ramGb": "3",
+     "cores": "8"
     },
     {
      "name": "LG-M327",
@@ -2891,7 +4151,14 @@
      "buildId": "NRD90U",
      "bootloader": "",
      "release": "7.0",
-     "fingerprint": "lge/lv7_crk_us/lv7:7.0/NRD90U/1918316218edf:user/release-keys"
+     "fingerprint": "lge/lv7_crk_us/lv7:7.0/NRD90U/1918316218edf:user/release-keys",
+     "socManufacturer": "Mediatek",
+     "socModel": "MT6762",
+     "gpu": "PowerVR Rogue GE8320",
+     "screen": "720x1440",
+     "density": "2",
+     "ramGb": "3",
+     "cores": "8"
     },
     {
      "name": "LM-X210CM",
@@ -2906,7 +4173,14 @@
      "buildId": "N2G47H",
      "bootloader": "",
      "release": "7.1.2",
-     "fingerprint": "lge/cv1_crk_us/cv1:7.1.2/N2G47H/1829518341f7d:user/release-keys"
+     "fingerprint": "lge/cv1_crk_us/cv1:7.1.2/N2G47H/1829518341f7d:user/release-keys",
+     "socManufacturer": "Mediatek",
+     "socModel": "MT6762",
+     "gpu": "PowerVR Rogue GE8320",
+     "screen": "720x1440",
+     "density": "2",
+     "ramGb": "3",
+     "cores": "8"
     },
     {
      "name": "LG-SP200",
@@ -2921,7 +4195,14 @@
      "buildId": "N2G47H",
      "bootloader": "",
      "release": "7.1.2",
-     "fingerprint": "lge/mcv150_spr_us/mcv150:7.1.2/N2G47H/182841602aa11:user/release-keys"
+     "fingerprint": "lge/mcv150_spr_us/mcv150:7.1.2/N2G47H/182841602aa11:user/release-keys",
+     "socManufacturer": "Mediatek",
+     "socModel": "MT6762",
+     "gpu": "PowerVR Rogue GE8320",
+     "screen": "720x1440",
+     "density": "2",
+     "ramGb": "3",
+     "cores": "8"
     },
     {
      "name": "LG-LS777",
@@ -2936,7 +4217,14 @@
      "buildId": "NRD90U",
      "bootloader": "",
      "release": "7.0",
-     "fingerprint": "lge/sf340_spr_us/sf340:7.0/NRD90U/18247172798de:user/release-keys"
+     "fingerprint": "lge/sf340_spr_us/sf340:7.0/NRD90U/18247172798de:user/release-keys",
+     "socManufacturer": "Mediatek",
+     "socModel": "MT6762",
+     "gpu": "PowerVR Rogue GE8320",
+     "screen": "720x1440",
+     "density": "2",
+     "ramGb": "3",
+     "cores": "8"
     },
     {
      "name": "LG-M210",
@@ -2951,7 +4239,14 @@
      "buildId": "NRD90U",
      "bootloader": "",
      "release": "7.0",
-     "fingerprint": "lge/lv3_tmo_us/lv3:7.0/NRD90U/180890840afcc:user/release-keys"
+     "fingerprint": "lge/lv3_tmo_us/lv3:7.0/NRD90U/180890840afcc:user/release-keys",
+     "socManufacturer": "Mediatek",
+     "socModel": "MT6762",
+     "gpu": "PowerVR Rogue GE8320",
+     "screen": "720x1440",
+     "density": "2",
+     "ramGb": "3",
+     "cores": "8"
     },
     {
      "name": "LG-K371",
@@ -2966,7 +4261,14 @@
      "buildId": "NRD90U",
      "bootloader": "",
      "release": "7.0",
-     "fingerprint": "lge/m1v_att_us/m1v:7.0/NRD90U/182081140767d:user/release-keys"
+     "fingerprint": "lge/m1v_att_us/m1v:7.0/NRD90U/182081140767d:user/release-keys",
+     "socManufacturer": "Mediatek",
+     "socModel": "MT6762",
+     "gpu": "PowerVR Rogue GE8320",
+     "screen": "720x1440",
+     "density": "2",
+     "ramGb": "3",
+     "cores": "8"
     }
    ]
   },
@@ -2988,7 +4290,14 @@
      "buildId": "NMF26F",
      "bootloader": "",
      "release": "7.1.1",
-     "fingerprint": "TCL/A574BL/BUZZ6T4GTFUMTS:7.1.1/NMF26F/vG5M:user/release-keys"
+     "fingerprint": "TCL/A574BL/BUZZ6T4GTFUMTS:7.1.1/NMF26F/vG5M:user/release-keys",
+     "socManufacturer": "Mediatek",
+     "socModel": "MT6762",
+     "gpu": "PowerVR Rogue GE8320",
+     "screen": "720x1440",
+     "density": "2",
+     "ramGb": "3",
+     "cores": "8"
     },
     {
      "name": "Alcatel 1X（2019）",
@@ -3003,7 +4312,14 @@
      "buildId": "NRD90M",
      "bootloader": "",
      "release": "7.0",
-     "fingerprint": "TCL/Alcatel_5085C/elsa6_na:7.0/NRD90M/v4F7V-0:user/release-keys"
+     "fingerprint": "TCL/Alcatel_5085C/elsa6_na:7.0/NRD90M/v4F7V-0:user/release-keys",
+     "socManufacturer": "Mediatek",
+     "socModel": "MT6762",
+     "gpu": "PowerVR Rogue GE8320",
+     "screen": "720x1440",
+     "density": "2",
+     "ramGb": "3",
+     "cores": "8"
     },
     {
      "name": "5044T",
@@ -3018,7 +4334,14 @@
      "buildId": "MRA58K",
      "bootloader": "",
      "release": "6.0",
-     "fingerprint": "TCL/5044T/BUZZ6T4G:6.0/MRA58K/v4H6G-0:user/release-keys"
+     "fingerprint": "TCL/5044T/BUZZ6T4G:6.0/MRA58K/v4H6G-0:user/release-keys",
+     "socManufacturer": "Mediatek",
+     "socModel": "MT6735",
+     "gpu": "Mali-T720",
+     "screen": "720x1280",
+     "density": "2",
+     "ramGb": "2",
+     "cores": "4"
     },
     {
      "name": "9003X",
@@ -3033,7 +4356,14 @@
      "buildId": "MRA58K",
      "bootloader": "",
      "release": "6.0",
-     "fingerprint": "TCL/9003X/Pixi4-7_3G:6.0/MRA58K/vC9D-0:user/release-keys"
+     "fingerprint": "TCL/9003X/Pixi4-7_3G:6.0/MRA58K/vC9D-0:user/release-keys",
+     "socManufacturer": "Mediatek",
+     "socModel": "MT6735",
+     "gpu": "Mali-T720",
+     "screen": "720x1280",
+     "density": "2",
+     "ramGb": "2",
+     "cores": "4"
     },
     {
      "name": "5027B",
@@ -3048,7 +4378,14 @@
      "buildId": "MMB29M",
      "bootloader": "",
      "release": "6.0.1",
-     "fingerprint": "TCL/5027B/Pixi445SPR:6.0.1/MMB29M/vNEE4-0:user/release-keys"
+     "fingerprint": "TCL/5027B/Pixi445SPR:6.0.1/MMB29M/vNEE4-0:user/release-keys",
+     "socManufacturer": "Mediatek",
+     "socModel": "MT6735",
+     "gpu": "Mali-T720",
+     "screen": "720x1280",
+     "density": "2",
+     "ramGb": "2",
+     "cores": "4"
     },
     {
      "name": "Alcatel_4060O",
@@ -3063,7 +4400,14 @@
      "buildId": "MMB29M",
      "bootloader": "",
      "release": "6.0.1",
-     "fingerprint": "TCL/Alcatel_4060O/Pixi445Cricket:6.0.1/MMB29M/vYA45-0:user/release-keys"
+     "fingerprint": "TCL/Alcatel_4060O/Pixi445Cricket:6.0.1/MMB29M/vYA45-0:user/release-keys",
+     "socManufacturer": "Mediatek",
+     "socModel": "MT6735",
+     "gpu": "Mali-T720",
+     "screen": "720x1280",
+     "density": "2",
+     "ramGb": "2",
+     "cores": "4"
     },
     {
      "name": "5015D",
@@ -3078,7 +4422,14 @@
      "buildId": "LMY47I",
      "bootloader": "",
      "release": "5.1",
-     "fingerprint": "TCL/5015D/PIXI3-5:5.1/LMY47I/v1A2V-0:user/release-keys"
+     "fingerprint": "TCL/5015D/PIXI3-5:5.1/LMY47I/v1A2V-0:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "MSM8226",
+     "gpu": "Adreno (TM) 305",
+     "screen": "720x1280",
+     "density": "2",
+     "ramGb": "1",
+     "cores": "4"
     },
     {
      "name": "A571VL",
@@ -3093,7 +4444,14 @@
      "buildId": "LMY47V",
      "bootloader": "",
      "release": "5.1.1",
-     "fingerprint": "TCL/A571VL/Pixi445TFVZW:5.1.1/LMY47V/vCBLD-0:user/release-keys"
+     "fingerprint": "TCL/A571VL/Pixi445TFVZW:5.1.1/LMY47V/vCBLD-0:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "MSM8226",
+     "gpu": "Adreno (TM) 305",
+     "screen": "720x1280",
+     "density": "2",
+     "ramGb": "1",
+     "cores": "4"
     },
     {
      "name": "6037Y",
@@ -3108,7 +4466,14 @@
      "buildId": "JDQ39",
      "bootloader": "",
      "release": "4.2.2",
-     "fingerprint": "TCL/6037Y/Eclipse:4.2.2/JDQ39/vEHZ-0:user/release-keys"
+     "fingerprint": "TCL/6037Y/Eclipse:4.2.2/JDQ39/vEHZ-0:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "MSM8226",
+     "gpu": "Adreno (TM) 305",
+     "screen": "720x1280",
+     "density": "2",
+     "ramGb": "1",
+     "cores": "4"
     }
    ]
   },
@@ -3130,7 +4495,14 @@
      "buildId": "TKQ1.220807.001",
      "bootloader": "",
      "release": "13",
-     "fingerprint": "Nokia/Falcon_00WW/FCN_sprout:13/TKQ1.220807.001/00WW_2_220:user/release-keys"
+     "fingerprint": "Nokia/Falcon_00WW/FCN_sprout:13/TKQ1.220807.001/00WW_2_220:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "SM6375",
+     "gpu": "Adreno (TM) 619",
+     "screen": "1080x2400",
+     "density": "2.625",
+     "ramGb": "6",
+     "cores": "8"
     },
     {
      "name": "Nokia 2.4",
@@ -3145,7 +4517,14 @@
      "buildId": "SP1A.210812.016",
      "bootloader": "",
      "release": "12",
-     "fingerprint": "Nokia/Wolverine_00WW/WVR_sprout:12/SP1A.210812.016/00WW_3_210:user/release-keys"
+     "fingerprint": "Nokia/Wolverine_00WW/WVR_sprout:12/SP1A.210812.016/00WW_3_210:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "SM6375",
+     "gpu": "Adreno (TM) 619",
+     "screen": "1080x2400",
+     "density": "2.625",
+     "ramGb": "6",
+     "cores": "8"
     },
     {
      "name": "Nokia X100",
@@ -3160,7 +4539,14 @@
      "buildId": "RKQ1.210528.001",
      "bootloader": "",
      "release": "11",
-     "fingerprint": "Nokia/Deadmau5_04US/DM5:11/RKQ1.210528.001/04US_1_650:user/release-keys"
+     "fingerprint": "Nokia/Deadmau5_04US/DM5:11/RKQ1.210528.001/04US_1_650:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "SM6125",
+     "gpu": "Adreno (TM) 610",
+     "screen": "1080x2340",
+     "density": "2.625",
+     "ramGb": "4",
+     "cores": "8"
     },
     {
      "name": "Nokia 7.2",
@@ -3175,7 +4561,14 @@
      "buildId": "PKQ1.190118.001",
      "bootloader": "",
      "release": "9",
-     "fingerprint": "Nokia/Daredevil_00WW/DDV_sprout:9/PKQ1.190118.001/00WW_1_400:user/release-keys"
+     "fingerprint": "Nokia/Daredevil_00WW/DDV_sprout:9/PKQ1.190118.001/00WW_1_400:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "SM6125",
+     "gpu": "Adreno (TM) 610",
+     "screen": "1080x2340",
+     "density": "2.625",
+     "ramGb": "4",
+     "cores": "8"
     },
     {
      "name": "Nokia 4.2",
@@ -3190,7 +4583,14 @@
      "buildId": "PKQ1.190202.001",
      "bootloader": "",
      "release": "9",
-     "fingerprint": "Nokia/Panther_00WW/PAN_sprout:9/PKQ1.190202.001/00WW_1_41B:user/release-keys"
+     "fingerprint": "Nokia/Panther_00WW/PAN_sprout:9/PKQ1.190202.001/00WW_1_41B:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "SM6125",
+     "gpu": "Adreno (TM) 610",
+     "screen": "1080x2340",
+     "density": "2.625",
+     "ramGb": "4",
+     "cores": "8"
     }
    ]
   },
@@ -3212,7 +4612,14 @@
      "buildId": "3705AS.SPRINT.200921.0S",
      "bootloader": "",
      "release": "9",
-     "fingerprint": "Coolpad/koba/koba:9/3705AS.SPRINT.200921.0S/farmlnj05-2385:user/release-keys"
+     "fingerprint": "Coolpad/koba/koba:9/3705AS.SPRINT.200921.0S/farmlnj05-2385:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "SM6125",
+     "gpu": "Adreno (TM) 610",
+     "screen": "1080x2340",
+     "density": "2.625",
+     "ramGb": "4",
+     "cores": "8"
     },
     {
      "name": "Coolpad 3310A",
@@ -3227,7 +4634,14 @@
      "buildId": "3310A.SPRINT.190213.0S",
      "bootloader": "",
      "release": "8.1.0",
-     "fingerprint": "Coolpad/ventura/ventura:8.1.0/3310A.SPRINT.190213.0S/farmlnj05-1106:user/release-keys"
+     "fingerprint": "Coolpad/ventura/ventura:8.1.0/3310A.SPRINT.190213.0S/farmlnj05-1106:user/release-keys",
+     "socManufacturer": "Mediatek",
+     "socModel": "MT6762",
+     "gpu": "PowerVR Rogue GE8320",
+     "screen": "720x1440",
+     "density": "2",
+     "ramGb": "3",
+     "cores": "8"
     },
     {
      "name": "C558",
@@ -3242,7 +4656,14 @@
      "buildId": "O11019",
      "bootloader": "",
      "release": "8.1.0",
-     "fingerprint": "Coolpad/C558/C558:8.1.0/O11019/1544695559:user/release-keys"
+     "fingerprint": "Coolpad/C558/C558:8.1.0/O11019/1544695559:user/release-keys",
+     "socManufacturer": "Mediatek",
+     "socModel": "MT6762",
+     "gpu": "PowerVR Rogue GE8320",
+     "screen": "720x1440",
+     "density": "2",
+     "ramGb": "3",
+     "cores": "8"
     },
     {
      "name": "C105-8",
@@ -3257,7 +4678,14 @@
      "buildId": "VDXCNCM5810105230S",
      "bootloader": "",
      "release": "6.0.1",
-     "fingerprint": "Coolpad/Ares/le_ares:6.0.1/VDXCNCM5810105230S/buildfarm05232047:user/release-keys"
+     "fingerprint": "Coolpad/Ares/le_ares:6.0.1/VDXCNCM5810105230S/buildfarm05232047:user/release-keys",
+     "socManufacturer": "Mediatek",
+     "socModel": "MT6735",
+     "gpu": "Mali-T720",
+     "screen": "720x1280",
+     "density": "2",
+     "ramGb": "2",
+     "cores": "4"
     },
     {
      "name": "C103",
@@ -3272,7 +4700,14 @@
      "buildId": "ZIXOSOP5801803011S",
      "bootloader": "",
      "release": "6.0.1",
-     "fingerprint": "Coolpad/C103_C1-INDIA/C103:6.0.1/ZIXOSOP5801803011S/0001832:user/release-keys"
+     "fingerprint": "Coolpad/C103_C1-INDIA/C103:6.0.1/ZIXOSOP5801803011S/0001832:user/release-keys",
+     "socManufacturer": "Mediatek",
+     "socModel": "MT6735",
+     "gpu": "Mali-T720",
+     "screen": "720x1280",
+     "density": "2",
+     "ramGb": "2",
+     "cores": "4"
     },
     {
      "name": "Coolpad 3622A",
@@ -3287,7 +4722,14 @@
      "buildId": "LMY47V",
      "bootloader": "",
      "release": "5.1.1",
-     "fingerprint": "Coolpad/cp3622a_mpcs/cp3622a:5.1.1/LMY47V/1670629:user/release-keys"
+     "fingerprint": "Coolpad/cp3622a_mpcs/cp3622a:5.1.1/LMY47V/1670629:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "MSM8226",
+     "gpu": "Adreno (TM) 305",
+     "screen": "720x1280",
+     "density": "2",
+     "ramGb": "1",
+     "cores": "4"
     },
     {
      "name": "Coolpad 8297-T01",
@@ -3302,7 +4744,14 @@
      "buildId": "KTU84P",
      "bootloader": "",
      "release": "4.4.4",
-     "fingerprint": "Coolpad/Coolpad8297-T01/Coolpad8297-T01:4.4.4/KTU84P/4.4.060.P0.150715.8297_T01:user/release-keys"
+     "fingerprint": "Coolpad/Coolpad8297-T01/Coolpad8297-T01:4.4.4/KTU84P/4.4.060.P0.150715.8297_T01:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "MSM8226",
+     "gpu": "Adreno (TM) 305",
+     "screen": "720x1280",
+     "density": "2",
+     "ramGb": "1",
+     "cores": "4"
     },
     {
      "name": "Coolpad 8675_S01",
@@ -3317,7 +4766,14 @@
      "buildId": "KTU84P",
      "bootloader": "",
      "release": "4.4.4",
-     "fingerprint": "Coolpad/8675_S01/8675_S01:4.4.4/KTU84P/4.4.011.P1.150109.8675_S01:user/release-keys"
+     "fingerprint": "Coolpad/8675_S01/8675_S01:4.4.4/KTU84P/4.4.011.P1.150109.8675_S01:user/release-keys",
+     "socManufacturer": "QTI",
+     "socModel": "MSM8226",
+     "gpu": "Adreno (TM) 305",
+     "screen": "720x1280",
+     "density": "2",
+     "ramGb": "1",
+     "cores": "4"
     }
    ]
   }

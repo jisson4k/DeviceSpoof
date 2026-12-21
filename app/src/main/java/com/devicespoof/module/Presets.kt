@@ -24,7 +24,20 @@ data class ModelPreset(
     /** Full browser User-Agent for this device (iPhones); empty = derived automatically. */
     val userAgent: String = "",
     /** Name shown in Settings / Bluetooth ("iPhone", "Galaxy S25 Ultra"). */
-    val deviceName: String = ""
+    val deviceName: String = "",
+    // ---- exact hardware fingerprint (for web + app hardware reads) ----
+    val socManufacturer: String = "",
+    val socModel: String = "",
+    /** WebGL renderer, e.g. "Adreno (TM) 830", "Apple GPU", "Mali-G925". */
+    val gpu: String = "",
+    /** Screen width x height in px (portrait), e.g. "1440x3200". */
+    val screen: String = "",
+    /** Logical density (densityDpi/160), e.g. "3.5". */
+    val density: String = "",
+    /** RAM in GB (navigator.deviceMemory caps at 8). */
+    val ramGb: String = "",
+    /** CPU cores (hardwareConcurrency). */
+    val cores: String = ""
 ) {
     val isApple: Boolean get() = brand.equals("Apple", ignoreCase = true)
 
@@ -34,6 +47,13 @@ data class ModelPreset(
         "user_agent" to userAgent.ifEmpty {
             if (model.isEmpty()) "" else Gen.androidUserAgent(release.ifEmpty { Gen.releaseOf(fingerprint) }, model)
         },
+        "soc_manufacturer" to socManufacturer,
+        "soc_model" to socModel,
+        "gpu" to gpu,
+        "screen" to screen,
+        "density" to density,
+        "ram_gb" to ramGb,
+        "cpu_cores" to cores,
         "brand" to brand,
         "manufacturer" to manufacturer,
         "model" to model,
@@ -174,7 +194,14 @@ object Presets {
                             fingerprint = m.optString("fingerprint"),
                             release = m.optString("release"),
                             userAgent = m.optString("userAgent"),
-                            deviceName = m.optString("deviceName")
+                            deviceName = m.optString("deviceName"),
+                            socManufacturer = m.optString("socManufacturer"),
+                            socModel = m.optString("socModel"),
+                            gpu = m.optString("gpu"),
+                            screen = m.optString("screen"),
+                            density = m.optString("density"),
+                            ramGb = m.optString("ramGb"),
+                            cores = m.optString("cores")
                         ).let { Gen.complete(it) }
                     )
                 }
