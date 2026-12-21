@@ -229,73 +229,80 @@ class MainActivity : Activity() {
         setPadding(dp(10), dp(6), dp(10), dp(6))
     }
 
-    private fun buildUi(): View {
-        val frame = FrameLayout(this).apply { setBackgroundColor(BG) }
-        val root = ScrollView(this).apply { isFillViewport = true; clipToPadding = false }
-        frame.addView(root, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(8), dp(12), dp(88))
-        }
-        root.addView(box)
+    // ------------------------------------------------------------------ shell: header, tab pages, bottom bar
 
-        // ---- top bar: title, language chip, help ----
+    private val TAB_DEVICE = 0
+    private val TAB_SIM = 1
+    private val TAB_NET = 2
+    private val TAB_APPS = 3
+    private val TAB_SETTINGS = 4
+    private val pages = ArrayList<LinearLayout>()
+    private val pageScrolls = ArrayList<ScrollView>()
+    private val tabViews = ArrayList<Triple<View, View, TextView>>()
+    private var currentTab = 0
+    private lateinit var statusChip: TextView
+    private lateinit var saveBtn: Button
+    private lateinit var boardBox: LinearLayout
+    private val ui = android.os.Handler(android.os.Looper.getMainLooper())
+    private val GREEN = Color.parseColor("#3DDC84")
+    private val RED = Color.parseColor("#FF5C5C")
+    private val NAV_BG = Color.parseColor("#14171D")
+
+    /** Drawable id generated in CI (Material Symbols / Simple Icons), 0 when it wasn't fetched. */
+    private fun icon(name: String): Int = resources.getIdentifier(name, "drawable", packageName)
+
+    /** A white icon from CI, or a text glyph when the icon isn't there. */
+    private fun iconView(name: String, glyph: String, sizeDp: Int, tint: Int = WHITE): View {
+        val id = icon(name)
+        return if (id != 0) android.widget.ImageView(this).apply {
+            setImageResource(id); setColorFilter(tint)
+            layoutParams = LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp))
+        } else TextView(this).apply {
+            text = glyph; textSize = (sizeDp * 0.7f); setTextColor(tint); gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(dp(sizeDp + 4), dp(sizeDp + 4))
+        }
+    }
+
+    private fun page(i: Int): LinearLayout = pages[i]
+
+    private fun buildUi(): View {
+        val frame = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(BG) }
+
+        // ---- header: title, live status chip, language, help ----
         val top = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(2), 0, 0, dp(8))
+            setPadding(dp(16), dp(8), dp(12), dp(8))
         }
         top.addView(TextView(this).apply {
-            text = "Mirage"; textSize = 22f; setTextColor(WHITE); setTypeface(typeface, Typeface.BOLD)
+            text = "Mirage"; textSize = 21f; setTextColor(WHITE); setTypeface(typeface, Typeface.BOLD)
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        statusChip = TextView(this).apply {
+            textSize = 11f; setTextColor(MUTED); setPadding(dp(10), dp(5), dp(10), dp(5))
+            background = rounded(CARD, 14, BORDER)
+            setOnClickListener { selectTab(TAB_SETTINGS) }
+        }
+        top.addView(statusChip, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(8) })
         val langLabel = when (L10n.mode(this)) { "en" -> "EN"; "zh" -> "中文"; else -> T("自动", "Auto") }
         top.addView(smallButton(langLabel) { showLanguageDialog() }, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(6) })
         top.addView(smallButton("?") { showHelp() })
-        box.addView(top)
+        frame.addView(top)
 
-        // ---- system-wide ----
-        val sysCard = makeCard(null)
-        val sysRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        val sysCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        sysCol.addView(TextView(this).apply {
-            text = T("全局模式", "System-wide"); textSize = 15f; setTextColor(WHITE); setTypeface(typeface, Typeface.BOLD)
-        })
-        systemHint = TextView(this).apply { textSize = 12f; setTextColor(MUTED) }
-        sysCol.addView(systemHint)
-        sysRow.addView(sysCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        systemSwitch = android.widget.Switch(this).apply {
-            isChecked = prefs.getBoolean(SpoofSchema.SYSTEM_KEY, false)
-            thumbTintList = ColorStateList(arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()), intArrayOf(ACCENT, MUTED))
-            trackTintList = ColorStateList(arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()), intArrayOf(ACCENT_LIGHT, BORDER))
-            setOnCheckedChangeListener { _, _ -> refreshModeHints() }
-        }
-        sysRow.addView(systemSwitch)
-        sysCard.addView(sysRow)
-        // all apps in scope (root): hooks reach every app, nothing to tick in LSPosed
-        val asRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(10), 0, 0) }
-        val asCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        asCol.addView(TextView(this).apply {
-            text = T("全部应用加入作用域", "All apps in scope"); textSize = 14f; setTextColor(WHITE); setTypeface(typeface, Typeface.BOLD)
-        })
-        autoScopeHint = TextView(this).apply { textSize = 12f; setTextColor(MUTED) }
-        asCol.addView(autoScopeHint)
-        asRow.addView(asCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        asRow.addView(smallButton(T("保持真实", "Leave real")) { showExcludeDialog() },
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(8) })
-        asRow.addView(android.widget.Switch(this).apply {
-            isChecked = AutoScope.isOn(this@MainActivity)
-            thumbTintList = ColorStateList(arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()), intArrayOf(ACCENT, MUTED))
-            trackTintList = ColorStateList(arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()), intArrayOf(ACCENT_LIGHT, BORDER))
-            setOnCheckedChangeListener { _, on ->
-                prefs.edit().putBoolean(AutoScope.ON_KEY, on).commit()
-                refreshModeHints()
-                runAutoScope()
+        // ---- tab pages ----
+        val content = FrameLayout(this)
+        frame.addView(content, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        for (i in 0 until 5) {
+            val sv = ScrollView(this).apply { isFillViewport = true; clipToPadding = false; isVerticalScrollBarEnabled = false }
+            val box = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(12), dp(4), dp(12), dp(if (i == TAB_SETTINGS) 16 else 80))
             }
-        })
-        sysCard.addView(asRow)
-        box.addView(sysCard)
+            sv.addView(box)
+            content.addView(sv, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            pages.add(box); pageScrolls.add(sv)
+        }
 
-        // ---- device + quick actions ----
+        // ---- Device: quick actions + model, hardware, identifiers ----
         val quick = makeCard(null)
         modelInfo = TextView(this).apply {
             textSize = 13f; setTextColor(WHITE); setPadding(0, 0, 0, dp(8))
@@ -321,12 +328,17 @@ class MainActivity : Activity() {
         resetOverrideBtn = smallButton(T("跟随默认", "Use default")) { confirmResetOverride() }.apply { visibility = View.GONE }
         pRow.addView(resetOverrideBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(6) })
         quick.addView(pRow)
-        box.addView(quick)
+        page(TAB_DEVICE).addView(quick)
 
-        // ---- field groups, folded ----
+        // ---- field groups, folded, each on its tab ----
         val openState = prefs.getStringSet("ui_open", emptySet()) ?: emptySet()
         for (group in SpoofSchema.groups) {
-            val (content, refresh) = makeCollapsible(SpoofSchema.groupTitle(group), group in openState, group) { groupSummary(group) }
+            val tab = when (group) {
+                SpoofSchema.G_SIM, SpoofSchema.G_SIM2, SpoofSchema.G_CELL, SpoofSchema.G_CELL2 -> TAB_SIM
+                SpoofSchema.G_NET, SpoofSchema.G_SYS -> TAB_NET
+                else -> TAB_DEVICE
+            }
+            val (content2, refresh) = makeCollapsible(SpoofSchema.groupTitle(group), group in openState, group) { groupSummary(group) }
             summaryRefreshers.add(refresh)
             val action: Pair<String, () -> Unit>? = when (group) {
                 SpoofSchema.G_SIM -> T("选择国家 / 运营商", "Choose country / carrier") to { showCarrierDialog(1) }
@@ -336,19 +348,59 @@ class MainActivity : Activity() {
                 else -> null
             }
             if (action != null) {
-                content.addView(smallButton(action.first) { action.second(); refreshHeader() }, LinearLayout.LayoutParams(
+                content2.addView(smallButton(action.first) { action.second(); refreshHeader() }, LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6); bottomMargin = dp(2) })
             }
-            for (def in SpoofSchema.fields) if (def.group == group) addFieldRow(content, def)
-            box.addView((content.parent as View))
+            for (def in SpoofSchema.fields) if (def.group == group) addFieldRow(content2, def)
+            page(tab).addView((content2.parent as View))
         }
 
-        // ---- target apps ----
+        // ---- Apps: system-wide, all apps in scope, target apps ----
+        val sysCard = makeCard(null)
+        val sysRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val sysCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        sysCol.addView(TextView(this).apply {
+            text = T("全局模式", "System-wide"); textSize = 15f; setTextColor(WHITE); setTypeface(typeface, Typeface.BOLD)
+        })
+        systemHint = TextView(this).apply { textSize = 12f; setTextColor(MUTED) }
+        sysCol.addView(systemHint)
+        sysRow.addView(sysCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        systemSwitch = android.widget.Switch(this).apply {
+            isChecked = prefs.getBoolean(SpoofSchema.SYSTEM_KEY, false)
+            thumbTintList = ColorStateList(arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()), intArrayOf(ACCENT, MUTED))
+            trackTintList = ColorStateList(arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()), intArrayOf(ACCENT_LIGHT, BORDER))
+            setOnCheckedChangeListener { _, _ -> refreshModeHints() }
+        }
+        sysRow.addView(systemSwitch)
+        sysCard.addView(sysRow)
+        val asRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(12), 0, 0) }
+        val asCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        asCol.addView(TextView(this).apply {
+            text = T("全部应用加入作用域", "All apps in scope"); textSize = 14f; setTextColor(WHITE); setTypeface(typeface, Typeface.BOLD)
+        })
+        autoScopeHint = TextView(this).apply { textSize = 12f; setTextColor(MUTED) }
+        asCol.addView(autoScopeHint)
+        asRow.addView(asCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        asRow.addView(android.widget.Switch(this).apply {
+            isChecked = AutoScope.isOn(this@MainActivity)
+            thumbTintList = ColorStateList(arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()), intArrayOf(ACCENT, MUTED))
+            trackTintList = ColorStateList(arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()), intArrayOf(ACCENT_LIGHT, BORDER))
+            setOnCheckedChangeListener { _, on ->
+                prefs.edit().putBoolean(AutoScope.ON_KEY, on).commit()
+                refreshModeHints()
+                runAutoScope()
+            }
+        })
+        sysCard.addView(asRow)
+        sysCard.addView(smallButton(T("保持真实的应用", "Apps left real")) { showExcludeDialog() }, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
+        page(TAB_APPS).addView(sysCard)
+
         val scopeCard = makeCard(null)
         val scRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val scCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         scCol.addView(TextView(this).apply {
-            text = T("生效应用", "Target apps"); textSize = 13f; setTextColor(ACCENT_LIGHT); setTypeface(typeface, Typeface.BOLD)
+            text = T("生效应用", "Target apps"); textSize = 14f; setTextColor(WHITE); setTypeface(typeface, Typeface.BOLD)
         })
         scopeHint = TextView(this).apply { textSize = 12f; setTextColor(MUTED) }
         scCol.addView(scopeHint)
@@ -356,30 +408,338 @@ class MainActivity : Activity() {
         targetBtn = smallButton(T("选择", "Choose")) { showTargetsDialog() }
         scRow.addView(targetBtn)
         scopeCard.addView(scRow)
-        box.addView(scopeCard)
+        page(TAB_APPS).addView(scopeCard)
 
-        // ---- floating save ----
-        val btnSave = makeButton(T("保存并应用", "Save & apply"), primary = true) { saveAll(T("已保存", "Saved")) }.apply {
-            textSize = 15f
-            elevation = dp(6).toFloat()
-            setPadding(dp(16), dp(12), dp(16), dp(12))
+        // ---- Settings: live status board ----
+        buildSettingsPage(page(TAB_SETTINGS))
+
+        // ---- compact Save, above the bottom bar ----
+        saveBtn = makeButton(T("保存", "Save"), primary = true) { saveAll(T("已保存", "Saved")) }.apply {
+            textSize = 14f; elevation = dp(6).toFloat()
+            minHeight = dp(44); minimumHeight = dp(44)
+            setPadding(dp(22), dp(8), dp(22), dp(8))
+            background = rounded(ACCENT, 22)
         }
-        frame.addView(btnSave, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM).apply {
-            leftMargin = dp(12); rightMargin = dp(12); bottomMargin = dp(12)
+        content.addView(saveBtn, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.END).apply {
+            rightMargin = dp(16); bottomMargin = dp(14)
         })
 
-        // Edge-to-edge (forced on Android 15): keep the title clear of the status bar and Save clear of the nav bar
+        // ---- bottom navigation bar, docked like major apps; its background runs under the system nav bar ----
+        frame.addView(View(this).apply { setBackgroundColor(BORDER) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1))
+        val nav = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; setBackgroundColor(NAV_BG)
+            setPadding(0, dp(6), 0, dp(6))
+        }
+        val tabs = listOf(
+            Triple("ic_m_smartphone", "▯", T("设备", "Device")),
+            Triple("ic_m_sim_card", "▤", "SIM"),
+            Triple("ic_m_wifi", "≋", T("网络", "Network")),
+            Triple("ic_m_apps", "▦", T("应用", "Apps")),
+            Triple("ic_m_settings", "⚙", T("设置", "Settings"))
+        )
+        for ((i, t) in tabs.withIndex()) {
+            val item = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+                setOnClickListener { selectTab(i) }
+                contentDescription = t.third
+            }
+            val pill = LinearLayout(this).apply { gravity = Gravity.CENTER }
+            val ic = iconView(t.first, t.second, 22, MUTED)
+            pill.addView(ic)
+            item.addView(pill, LinearLayout.LayoutParams(dp(60), dp(32)))
+            val label = TextView(this).apply { text = t.third; textSize = 11f; setTextColor(MUTED); gravity = Gravity.CENTER; setPadding(0, dp(3), 0, 0) }
+            item.addView(label)
+            tabViews.add(Triple(pill, ic, label))
+            nav.addView(item, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        }
+        frame.addView(nav)
+
+        // Edge-to-edge (forced on Android 15): header clears the status bar, the bar clears the nav bar
         frame.setOnApplyWindowInsetsListener { _, insets ->
-            @Suppress("DEPRECATION")
-            val t = insets.systemWindowInsetTop
-            @Suppress("DEPRECATION")
-            val b = insets.systemWindowInsetBottom
-            box.setPadding(dp(12), dp(8) + t, dp(12), dp(88) + b)
-            (btnSave.layoutParams as FrameLayout.LayoutParams).bottomMargin = dp(12) + b
-            btnSave.requestLayout()
+            var t: Int; var b: Int
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                val i = insets.getInsets(android.view.WindowInsets.Type.systemBars() or android.view.WindowInsets.Type.displayCutout())
+                val ime = insets.getInsets(android.view.WindowInsets.Type.ime())
+                t = i.top; b = maxOf(i.bottom, ime.bottom)
+            } else {
+                t = insets.systemWindowInsetTop
+                b = insets.systemWindowInsetBottom
+            }
+            top.setPadding(dp(16), dp(8) + t, dp(12), dp(8))
+            nav.setPadding(0, dp(6), 0, dp(6) + b)
             insets
         }
+        selectTab(prefs.getInt("ui_tab", TAB_DEVICE).coerceIn(0, 4))
         return frame
+    }
+
+    private fun selectTab(i: Int) {
+        currentTab = i
+        prefs.edit().putInt("ui_tab", i).apply()
+        for ((k, sv) in pageScrolls.withIndex()) sv.visibility = if (k == i) View.VISIBLE else View.GONE
+        for ((k, tv) in tabViews.withIndex()) {
+            val on = k == i
+            tv.first.background = if (on) rounded(Color.parseColor("#24365C"), 16) else null
+            val c = if (on) ACCENT_LIGHT else MUTED
+            (tv.second as? android.widget.ImageView)?.setColorFilter(c)
+            (tv.second as? TextView)?.setTextColor(c)
+            tv.third.setTextColor(if (on) WHITE else MUTED)
+            tv.third.setTypeface(null, if (on) Typeface.BOLD else Typeface.NORMAL)
+        }
+        if (::saveBtn.isInitialized) saveBtn.visibility = if (i == TAB_SETTINGS) View.GONE else View.VISIBLE
+        if (i == TAB_SETTINGS) startBoard() else stopBoard()
+    }
+
+    // ------------------------------------------------------------------ Settings: live status board
+
+    private var boardRunning = false
+    private var rootState: Boolean? = null
+    private var propsState: Boolean? = null
+    private var lastStatus: org.json.JSONObject? = null
+    private var labelCache: Map<String, String>? = null
+
+    private fun buildSettingsPage(p: LinearLayout) {
+        val card = makeCard(null)
+        val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        head.addView(TextView(this).apply {
+            text = T("实时状态", "Live status"); textSize = 15f; setTextColor(WHITE); setTypeface(typeface, Typeface.BOLD)
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        head.addView(smallButton(T("重新检查", "Recheck")) { rootState = null; propsState = null; checkRoot(); pollBoard() })
+        card.addView(head)
+        boardBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(6), 0, 0) }
+        card.addView(boardBox)
+        p.addView(card)
+
+        val about = makeCard(null)
+        about.addView(TextView(this).apply {
+            text = T("关于", "About"); textSize = 14f; setTextColor(WHITE); setTypeface(typeface, Typeface.BOLD)
+        })
+        val ver = try { packageManager.getPackageInfo(packageName, 0).versionName } catch (_: Throwable) { "" }
+        about.addView(TextView(this).apply {
+            text = "Mirage $ver · app.mirage.zh"; textSize = 12f; setTextColor(MUTED); setPadding(0, dp(4), 0, dp(8))
+        })
+        val aRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        aRow.addView(smallButton(T("语言", "Language")) { showLanguageDialog() }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(6) })
+        aRow.addView(smallButton(T("使用说明", "How it works")) { showHelp() }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        about.addView(aRow)
+        p.addView(about)
+    }
+
+    private val boardTick = object : Runnable {
+        override fun run() {
+            if (!boardRunning) return
+            pollBoard()
+            ui.postDelayed(this, 2000)
+        }
+    }
+
+    private fun startBoard() {
+        if (boardRunning) return
+        boardRunning = true
+        if (rootState == null) checkRoot()
+        ui.post(boardTick)
+    }
+
+    private fun stopBoard() {
+        boardRunning = false
+        ui.removeCallbacks(boardTick)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (currentTab == TAB_SETTINGS) startBoard()
+        pollChip()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        stopBoard()
+    }
+
+    /** Root and the props module, checked once per visit (su remembers the grant). */
+    private fun checkRoot() {
+        Thread {
+            val out = RootProps.runSu("id -u\n[ -d ${RootProps.MOD_DIR} ] && [ ! -f ${RootProps.MOD_DIR}/disable ] && echo MIRAGE_PROPS\necho MIRAGE_OK\n")
+            rootState = out != null && out.contains("MIRAGE_OK")
+            propsState = out?.contains("MIRAGE_PROPS") == true
+            runOnUiThread { renderBoard() }
+        }.start()
+    }
+
+    private fun pollBoard() {
+        Thread {
+            val s = Status.read(contentResolver)
+            runOnUiThread { lastStatus = s; renderBoard(); renderChip() }
+        }.start()
+    }
+
+    private fun pollChip() {
+        Thread {
+            val s = Status.read(contentResolver)
+            runOnUiThread { lastStatus = s; renderChip() }
+        }.start()
+    }
+
+    private fun renderChip() {
+        if (!::statusChip.isInitialized) return
+        val lsp = RemotePrefs.service != null
+        val server = lastStatus != null
+        val (txt, c) = when {
+            !lsp -> T("● 未连接 LSPosed", "● LSPosed off") to RED
+            !server -> T("● 待重启", "● Reboot needed") to Color.parseColor("#FFB020")
+            else -> T("● 运行中", "● Active") to GREEN
+        }
+        statusChip.text = txt
+        statusChip.setTextColor(c)
+    }
+
+    /** 0 = off / waiting (grey), 1 = ok (green), 2 = failed (red) */
+    private fun boardRow(state: Int, title: String, detail: String, onTap: (() -> Unit)? = null) {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(7), 0, dp(7))
+            if (onTap != null) setOnClickListener { onTap() }
+        }
+        val (name, glyph, tint) = when (state) {
+            1 -> Triple("ic_m_check_circle", "✓", GREEN)
+            2 -> Triple("ic_m_cancel", "✗", RED)
+            else -> Triple("ic_m_do_not_disturb_on", "–", MUTED)
+        }
+        row.addView(iconView(name, glyph, 20, tint).apply {
+            (layoutParams as LinearLayout.LayoutParams).rightMargin = dp(10)
+        })
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(TextView(this).apply { text = title; textSize = 13f; setTextColor(WHITE) })
+        if (detail.isNotEmpty()) col.addView(TextView(this).apply { text = detail; textSize = 11f; setTextColor(MUTED) })
+        row.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        if (onTap != null) row.addView(TextView(this).apply { text = "›"; textSize = 18f; setTextColor(MUTED) })
+        boardBox.addView(row)
+    }
+
+    private fun boardSection(title: String) {
+        boardBox.addView(TextView(this).apply {
+            text = title; textSize = 11f; setTextColor(ACCENT_LIGHT); setTypeface(typeface, Typeface.BOLD)
+            setPadding(0, dp(12), 0, dp(2)); letterSpacing = 0.06f
+        })
+    }
+
+    private fun ago(ms: Long): String {
+        val s = ((System.currentTimeMillis() - ms) / 1000).coerceAtLeast(0)
+        return when {
+            s < 60 -> T("${s} 秒前", "${s}s ago")
+            s < 3600 -> T("${s / 60} 分钟前", "${s / 60} min ago")
+            else -> T("${s / 3600} 小时前", "${s / 3600} h ago")
+        }
+    }
+
+    private fun groupName(g: String): String = when (g) {
+        "build" -> T("机型", "Model")
+        "hw" -> T("硬件/网页", "Hardware/web")
+        "ids" -> T("标识", "IDs")
+        "sim" -> "SIM"
+        "towers" -> T("基站", "Towers")
+        "net" -> T("网络", "Network")
+        "location" -> T("位置", "Location")
+        else -> g
+    }
+
+    /** One beat as ok / failed plus a one-line digest. */
+    private fun beatState(b: org.json.JSONObject): Pair<Int, String> {
+        val g = b.optJSONObject("g") ?: org.json.JSONObject()
+        var ok = 0; var bad = 0
+        val parts = ArrayList<String>()
+        for (k in Status.GROUPS) {
+            val v = g.optString(k, "")
+            if (v.isEmpty()) continue
+            when (v) { "ok" -> ok++; "off" -> {}; else -> bad++ }
+            parts.add(groupName(k) + if (v == "ok") " ✓" else if (v == "off") "" else " ✗")
+        }
+        val state = if (bad > 0) 2 else if (ok > 0) 1 else 0
+        return state to (parts.joinToString(" · ") + "  ·  " + ago(b.optLong("rx", b.optLong("t"))))
+    }
+
+    private fun showBeat(title: String, b: org.json.JSONObject) {
+        val g = b.optJSONObject("g") ?: org.json.JSONObject()
+        val sb = StringBuilder()
+        sb.append(T("配置：", "Profile: ")).append(b.optString("prof")).append("\n")
+        sb.append(T("字段：", "Fields: ")).append(b.optInt("n")).append("\n\n")
+        for (k in Status.GROUPS) {
+            val v = g.optString(k, "")
+            if (v.isEmpty()) continue
+            sb.append(when (v) { "ok" -> "✓ "; "off" -> "– "; else -> "✗ " }).append(groupName(k)).append("\n")
+        }
+        val e = b.optJSONArray("e")
+        if (e != null && e.length() > 0) {
+            sb.append("\n").append(T("失败的钩子：", "Failed hooks:")).append("\n")
+            for (i in 0 until e.length()) sb.append("• ").append(e.optString(i)).append("\n")
+        }
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle(title).setMessage(sb.toString().trim()).setPositiveButton("OK", null).show()
+    }
+
+    private fun renderBoard() {
+        if (!::boardBox.isInitialized) return
+        boardBox.removeAllViews()
+        val svc = RemotePrefs.service
+        val st = lastStatus
+        val beats = st?.optJSONObject("beats") ?: org.json.JSONObject()
+        fun beat(p: String): org.json.JSONObject? = beats.optJSONObject(p)
+        val sysWide = prefs.getBoolean(SpoofSchema.SYSTEM_KEY, false)
+
+        // ---- System ----
+        boardSection(T("系统", "SYSTEM"))
+        boardRow(when (rootState) { true -> 1; false -> 2; else -> 0 }, "Root",
+            when (rootState) { true -> T("已授权", "Granted"); false -> T("未授权：在 APatch 里给 Mirage 授权", "Not granted: allow Mirage in APatch"); else -> T("检查中…", "Checking…") })
+        boardRow(if (svc != null) 1 else 2, "LSPosed",
+            if (svc != null) (try { "${svc.frameworkName} ${svc.frameworkVersion} · API ${svc.apiVersion}" } catch (_: Throwable) { T("已连接", "Connected") })
+            else T("未连接：在 LSPosed 启用 Mirage 后重开", "Not connected: enable Mirage in LSPosed, reopen"))
+        val scopeN = try { svc?.scope?.size } catch (_: Throwable) { null }
+        boardRow(if ((scopeN ?: 0) > 0) 1 else if (svc == null) 0 else 2, T("作用域", "Scope"),
+            if (scopeN != null) T("$scopeN 个应用/进程", "$scopeN apps / processes") + (if (AutoScope.isOn(this)) T(" · 全部应用", " · all apps") else "") else "–")
+        val sb = beat("android")
+        if (sb != null) { val (s, d) = beatState(sb); boardRow(s, T("系统框架钩子", "System framework hooks"), d) { showBeat(T("系统框架", "System framework"), sb) } }
+        else boardRow(2, T("系统框架钩子", "System framework hooks"), T("未运行：作用域勾选 系统框架 并重启", "Not running: scope System Framework and reboot"))
+        for ((p, name) in listOf("com.android.phone" to T("电话进程", "Phone process"), "com.android.systemui" to T("系统界面", "System UI"), "com.android.settings" to T("设置", "Settings"))) {
+            val b = beat(p)
+            if (b != null) { val (s, d) = beatState(b); boardRow(s, name, d) { showBeat(name, b) } }
+            else boardRow(0, name, T("尚未上报（勾选作用域后启动或重启）", "No report yet (scope it, then open or reboot)"))
+        }
+        boardRow(if (sysWide) 1 else 0, T("全局模式", "System-wide"), if (sysWide) T("开", "On") else T("关 · 只作用于勾选的应用", "Off · ticked apps only"))
+        if (sysWide) {
+            boardRow(when (propsState) { true -> 1; false -> 2; else -> 0 }, T("机型属性模块", "Model props module"),
+                when (propsState) { true -> "mirage_props " + T("已加载", "loaded"); false -> T("未安装：保存一次", "Not installed: tap Save once"); else -> "…" })
+            val want = prefs.getString(SpoofSchema.valKey("model"), "").orEmpty()
+            val on = prefs.getBoolean(SpoofSchema.onKey("model"), false) && want.isNotEmpty()
+            if (on) boardRow(if (android.os.Build.MODEL == want) 1 else 2, T("机型生效", "Model live"),
+                "Build.MODEL = ${android.os.Build.MODEL}" + if (android.os.Build.MODEL == want) "" else T("（应为 $want，软重启或重启）", " (want $want: soft restart or reboot)"))
+        }
+
+        // ---- Apps ----
+        val labels = labelCache ?: appLabelMap().also { labelCache = it }
+        val sysPk = setOf("android", "com.android.phone", "com.android.systemui", "com.android.settings")
+        val apps = ArrayList<Pair<String, org.json.JSONObject>>()
+        val keysIt = beats.keys()
+        while (keysIt.hasNext()) { val k = keysIt.next(); if (k !in sysPk) beats.optJSONObject(k)?.let { b -> apps.add(k to b) } }
+        apps.sortByDescending { it.second.optLong("rx") }
+        boardSection(T("应用（${apps.size}）", "APPS (${apps.size})"))
+        if (apps.isEmpty()) boardRow(0, T("还没有应用上报", "No app has reported yet"), T("打开一个作用域内的应用，它启动时会出现在这里", "Open an app in scope; it shows up here when it starts"))
+        for ((p, b) in apps.take(40)) {
+            val (s, d) = beatState(b)
+            val prof = when (b.optString("prof")) { "own" -> T("单独配置", "own profile"); "system-wide" -> T("全局", "system-wide"); else -> T("默认", "default") }
+            boardRow(s, labels[p] ?: p, "$prof · $d") { showBeat(labels[p] ?: p, b) }
+        }
+
+        // ---- Profiles ----
+        boardSection(T("配置", "PROFILES"))
+        val defOn = SpoofSchema.fields.count { prefs.getBoolean(SpoofSchema.onKey(it.key), false) && !prefs.getString(SpoofSchema.valKey(it.key), "").isNullOrEmpty() }
+        boardRow(if (defOn > 0) 1 else 0, T("默认配置", "Default profile"), T("$defOn 项开启", "$defOn fields on") + if (editingApp == null) T(" · 正在编辑", " · editing") else "")
+        for ((p, blob) in appBlobs()) {
+            val n = try { org.json.JSONObject(blob).optJSONObject("fields")?.length() ?: 0 } catch (_: Throwable) { 0 }
+            val b = beat(p)
+            val live = b != null && b.optString("prof") == "own"
+            boardRow(if (live) 1 else 0, labels[p] ?: p,
+                T("$n 项", "$n fields") + " · " + (if (live) T("已生效 ", "live ") + ago(b!!.optLong("rx")) else T("等待应用启动", "waiting for the app to start")))
+        }
     }
 
     /**
@@ -460,12 +820,16 @@ class MainActivity : Activity() {
         dlg.show()
     }
 
+    private fun isInstalled(pkg: String): Boolean = try {
+        packageManager.getApplicationInfo(pkg, 0); true
+    } catch (_: Throwable) { false }
+
     private fun refreshModeHints() {
         if (!::systemHint.isInitialized) return
         val on = systemSwitch.isChecked
         systemHint.text = if (on) T("所有应用，无需勾选", "Every app, no ticks needed") else T("仅勾选的应用", "Only the apps you tick")
         if (::autoScopeHint.isInitialized) {
-            val ex = AutoScope.excludes(this).size
+            val ex = AutoScope.excludes(this).count { isInstalled(it) }
             autoScopeHint.text = if (AutoScope.isOn(this)) T("已开 · $ex 个保持真实", "On · $ex left real") else T("关 · 只用 LSPosed 里勾选的", "Off · LSPosed ticks only")
         }
         scopeHint.text = when {
@@ -504,35 +868,79 @@ class MainActivity : Activity() {
             .show()
     }
 
+    /** Per-field generator for the dice icon; null = no dice for this field. */
+    private fun generatorFor(key: String): (() -> String?)? {
+        fun cur(k: String) = rows[k]?.edit?.text?.toString()?.trim().orEmpty()
+        return when (key) {
+            "android_id" -> { { Rand.androidId() } }
+            "imei", "imei2" -> { { Gen.imeiFor(cur("brand")) } }
+            "meid" -> { { Rand.meid() } }
+            "eid" -> { { Rand.eid() } }
+            "serial" -> { { Gen.serialFor(cur("brand")) } }
+            "wifi_mac", "wifi_bssid", "bt_mac" -> { { Rand.mac() } }
+            "wifi_ssid" -> { { Rand.ssid() } }
+            "subscriber_id" -> { { cur("sim_operator").takeIf { it.length >= 5 }?.let { Rand.imsi(it) } } }
+            "subscriber_id2" -> { { cur("sim2_operator").takeIf { it.length >= 5 }?.let { Rand.imsi(it) } } }
+            "cell_tac", "cell_ci", "cell_pci", "cell_earfcn" -> { { fillCells(1, false); null } }
+            "cell2_tac", "cell2_ci", "cell2_pci", "cell2_earfcn" -> { { fillCells(2, false); null } }
+            else -> null
+        }
+    }
+
+    private fun iconButton(name: String, glyph: String, desc: String, onClick: () -> Unit): View {
+        val v = iconView(name, glyph, 18, MUTED)
+        return FrameLayout(this).apply {
+            contentDescription = desc
+            setPadding(dp(6), dp(6), dp(6), dp(6))
+            addView(v, FrameLayout.LayoutParams(dp(18), dp(18), Gravity.CENTER))
+            setOnClickListener { onClick() }
+        }
+    }
+
+    /** One dense field row: switch, label over a monospace value, then dice / copy / pick icons. */
     private fun addFieldRow(parent: LinearLayout, def: FieldDef) {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(3), 0, dp(3))
+            setPadding(0, dp(4), 0, dp(4))
         }
         val cb = CheckBox(this).apply {
             buttonTintList = ColorStateList.valueOf(ACCENT)
             scaleX = 0.85f; scaleY = 0.85f
             setPadding(0, 0, 0, 0)
         }
-        val label = TextView(this).apply {
-            text = def.label
-            textSize = 12f
-            setTextColor(WHITE)
-            maxLines = 2
-            setPadding(0, 0, dp(6), 0)
-        }
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(TextView(this).apply {
+            text = def.label; textSize = 11f; setTextColor(MUTED); maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            setPadding(dp(2), 0, 0, dp(2))
+        })
         val et = makeInput(def.hint).apply {
             textSize = 13f
+            typeface = Typeface.MONOSPACE
             setPadding(dp(8), dp(6), dp(8), dp(6))
         }
+        col.addView(et, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         row.addView(cb, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        row.addView(label, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.38f))
-        row.addView(et, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.62f))
+        row.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val gen = generatorFor(def.key)
+        if (gen != null) row.addView(iconButton("ic_m_casino", "⚄", T("随机生成", "Generate")) {
+            val v = gen()
+            if (v != null) { et.setText(v); cb.isChecked = true }
+            refreshHeader()
+        })
+        row.addView(iconButton("ic_m_content_copy", "⧉", T("复制", "Copy")) {
+            val v = et.text.toString()
+            if (v.isNotEmpty()) {
+                (getSystemService(CLIPBOARD_SERVICE) as? android.content.ClipboardManager)
+                    ?.setPrimaryClip(android.content.ClipData.newPlainText(def.key, v))
+                toast(T("已复制", "Copied"))
+            }
+        })
         if (def.key == "locale" || def.key == "gps_lat") {
             val b = if (def.key == "locale") smallButton(T("选择", "Pick")) { showLocaleDialog() }
             else smallButton(T("地图", "Map")) { showGpsDialog() }
-            row.addView(b, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(6) })
+            row.addView(b, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(4) })
             if (def.key == "locale") {
                 et.setOnFocusChangeListener { _, hasFocus ->
                     if (!hasFocus) syncTimeZoneFromLocale(et.text.toString().trim())
@@ -1356,7 +1764,7 @@ class MainActivity : Activity() {
         PickerSheet(this).show(
             T("保持真实的应用", "Leave these real"), T("搜索应用名或包名", "Search app or package"),
             items, listOf(all, pickedChip, userChip, sysChip), pickedChip, all,
-            picked = AutoScope.excludes(this),
+            picked = AutoScope.excludes(this).filter { ex -> pkgs.any { it.first == ex } }.toSet(),
             onDone = { set ->
                 prefs.edit().putStringSet(AutoScope.EXCLUDE_KEY, HashSet(set)).apply()
                 refreshModeHints()

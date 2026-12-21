@@ -120,6 +120,8 @@ jobs:
       matrix:
         api: [30, 34]
     steps:
+      - uses: actions/checkout@v4
+
       - uses: actions/download-artifact@v4
         with:
           name: mirage-apks
@@ -139,22 +141,7 @@ jobs:
           target: google_apis
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: |
-            adb install -r out/Mirage-debug.apk
-            adb logcat -c
-            adb shell am start -W -n app.mirage.zh/com.devicespoof.module.MainActivity
-            sleep 8
-            adb shell pidof app.mirage.zh
-            adb shell uiautomator dump /sdcard/ui.xml && adb pull /sdcard/ui.xml ui.xml
-            grep -q 'Mirage' ui.xml
-            grep -q 'System-wide' ui.xml
-            grep -q 'Pick model' ui.xml
-            ! grep -q 'How to use' ui.xml
-            ! grep -q '设备伪装' ui.xml
-            adb shell input tap 540 1200 || true
-            sleep 2
-            adb shell pidof app.mirage.zh
-            adb logcat -d | grep -E "FATAL EXCEPTION|AndroidRuntime: Process: app.mirage.zh" && exit 1 || echo "No crash"
+          script: bash tools/ci_ui_test.sh
 
   release:
     name: Publish release

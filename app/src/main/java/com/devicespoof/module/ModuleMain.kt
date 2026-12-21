@@ -45,7 +45,9 @@ class ModuleMain : XposedModule() {
         try {
             // Hooks are always installed and read the config live: turning system-wide on/off or
             // changing any value applies on Save, no reboot.
-            HookEngine(this, liveSystemFields(), param.classLoader, systemWide = true).installSystemServer()
+            val eng = HookEngine(this, liveSystemFields(), param.classLoader, systemWide = true)
+            eng.installSystemServer()
+            Status.store(Status.beatJson("android", "system", eng.stats, eng.errors, 0))
             log(Log.INFO, TAG, "system_server: live system-wide hooks installed")
         } catch (t: Throwable) {
             log(Log.ERROR, TAG, "onSystemServerStarting error", t)
@@ -95,7 +97,9 @@ class ModuleMain : XposedModule() {
 
             // Phone process: always hooked, reading the config live (IMEI, SIMs, towers, EID switch on Save)
             if (pkg == PHONE_PKG) {
-                HookEngine(this, liveSystemFields(), param.classLoader, systemWide = true).installPhoneServer()
+                val eng = HookEngine(this, liveSystemFields(), param.classLoader, systemWide = true)
+                eng.installPhoneServer()
+                Status.sendWhenReady(Status.beatJson(pkg, "system", eng.stats, eng.errors, 0))
                 log(Log.INFO, TAG, "phone: live hooks installed")
                 return
             }
@@ -106,7 +110,9 @@ class ModuleMain : XposedModule() {
                 val fields = parseFields(pkg, (readAppOverride(pkg) ?: defaultBlob), enforceTargets = false)
                     ?: parseFields(pkg, defaultBlob, enforceTargets = false)
                 if (fields == null) return
-                HookEngine(this, fields, param.classLoader, systemWide = true).install()
+                val eng = HookEngine(this, fields, param.classLoader, systemWide = true)
+                eng.install()
+                Status.sendWhenReady(Status.beatJson(pkg, if (readAppOverride(pkg) != null) "own" else "system-wide", eng.stats, eng.errors, fields.size))
                 log(Log.INFO, TAG, "system-wide: hooked $pkg with ${fields.size} fields")
                 return
             }
@@ -131,7 +137,9 @@ class ModuleMain : XposedModule() {
                 log(Log.INFO, TAG, "skip $pkg (no enabled fields or not in targets)")
                 return
             }
-            HookEngine(this, fields, param.classLoader).install()
+            val eng = HookEngine(this, fields, param.classLoader)
+            eng.install()
+            Status.sendWhenReady(Status.beatJson(pkg, if (override != null) "own" else "default", eng.stats, eng.errors, fields.size))
             log(Log.INFO, TAG, "hooked $pkg ($source) with ${fields.size} fields: ${fields.keys}")
         } catch (t: Throwable) {
             log(Log.ERROR, TAG, "onPackageReady error for $pkg", t)
@@ -187,7 +195,9 @@ class ModuleMain : XposedModule() {
                         val fields = blob?.let { parseFields(pkg, it) }
                         if (fields != null) {
                             done.set(true)
-                            HookEngine(this@ModuleMain, fields, classLoader).install()
+                            val eng = HookEngine(this@ModuleMain, fields, classLoader)
+                            eng.install()
+                            Status.sendWhenReady(Status.beatJson(pkg, "default", eng.stats, eng.errors, fields.size))
                             log(Log.INFO, TAG, "fallback hooked $pkg with ${fields.size} fields")
                         }
                     } catch (t: Throwable) {

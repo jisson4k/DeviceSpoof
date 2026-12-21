@@ -143,27 +143,55 @@ class HookEngine(
         private val NO_FIELD = Any()
     }
 
+    // ------------------------------------------------------------------ live status (what got installed)
+
+    /** Group the hooks being installed now belong to (see [Status.GROUPS]). */
+    private var group = "build"
+    /** group -> [installed, failed] */
+    val stats = LinkedHashMap<String, IntArray>()
+    val errors = ArrayList<String>()
+
+    private fun mark(ok: Boolean, what: String? = null) {
+        val s = stats.getOrPut(group) { IntArray(2) }
+        if (ok) s[0]++ else { s[1]++; if (what != null && errors.size < 12) errors.add("$group: $what") }
+    }
+
+    private inline fun inGroup(g: String, block: () -> Unit) {
+        group = g
+        try { block() } catch (t: Throwable) { mark(false, t.toString()) }
+    }
+
     /** Hooks for an ordinary app process (and, in system-wide mode, Settings / System UI / dialer). */
     fun install() {
-        hookBuildFields()
-        hookSystemProperties()
-        hookSerial()
-        hookAndroidId()
-        hookTelephony()
-        hookCarrierExtras()
-        hookEid()
-        hookWifi()
-        hookNetworkInterfaces()
-        hookBluetooth()
-        hookLocation()
-        hookTimeZone()
-        hookLocale()
+        inGroup("build") {
+            hookBuildFields()
+            hookSystemProperties()
+            hookSerial()
+            hookDeviceName()
+            hookUserAgent()
+        }
+        inGroup("ids") {
+            hookAndroidId()
+            hookEid()
+        }
+        inGroup("sim") {
+            hookTelephony()
+            hookCarrierExtras()
+            hookCarrierBroadcast()
+        }
         // In system-wide mode every tower already leaves the phone process rewritten per SIM
-        if (!systemWide) hookCells()
-        hookDeviceName()
-        hookUserAgent()
-        hookCarrierBroadcast()
-        hookHardware()
+        if (!systemWide) inGroup("towers") { hookCells() }
+        inGroup("net") {
+            hookWifi()
+            hookNetworkInterfaces()
+            hookBluetooth()
+        }
+        inGroup("location") {
+            hookLocation()
+            hookTimeZone()
+            hookLocale()
+        }
+        inGroup("hw") { hookHardware() }
     }
 
     // ------------------------------------------------------------------ Hook 工具
@@ -171,7 +199,9 @@ class HookEngine(
     private fun hookOne(exec: Executable, hooker: XposedInterface.Hooker) {
         try {
             api.hook(exec).intercept(hooker)
+            mark(true)
         } catch (t: Throwable) {
+            mark(false, "${exec.declaringClass?.simpleName}.${exec.name}")
             warn("hook ${exec.declaringClass?.name}.${exec.name} failed", t)
         }
     }
@@ -215,7 +245,9 @@ class HookEngine(
             val v = fields[key] ?: continue
             try {
                 setStaticField(Build::class.java, fieldName, v)
+                mark(true)
             } catch (t: Throwable) {
+                mark(false, "Build.$fieldName")
                 warn("set Build.$fieldName failed", t)
             }
         }
@@ -1118,6 +1150,7 @@ class HookEngine(
      * are only changed while they are written to a Parcel, then restored, so the phone keeps working.
      */
     fun installPhoneServer() {
+        group = "sim"
         fun imeiFor(slot: Int): String? {
             val imei2 = fields["imei2"]
             return if (slot >= 1 && imei2 != null) imei2 else fields["imei"]
@@ -1323,9 +1356,9 @@ class HookEngine(
      * address from the Settings provider, and the Wi-Fi connection info.
      */
     fun installSystemServer() {
-        installLocationServer()
-        installSettingsServer()
-        installWifiServer()
+        inGroup("location") { installLocationServer() }
+        inGroup("ids") { installSettingsServer() }
+        inGroup("net") { installWifiServer() }
         log("system_server hooks installed")
     }
 
@@ -1390,6 +1423,14 @@ class HookEngine(
             val cls = Class.forName("android.content.ContentProvider\$Transport")
             hookAllByName(cls, "call", object : XposedInterface.Hooker {
                 override fun intercept(chain: XposedInterface.Chain): Any? {
+                    // Mirage live-status channel: answered here, the real provider is never asked
+                    try {
+                        val a = chain.args
+                        val gi = a.indexOfFirst { it == "GET_global" }
+                        val nm = if (gi >= 0) a.getOrNull(gi + 1) as? String else null
+                        if (Status.isOurs(nm)) return Status.handle(nm!!)
+                    } catch (_: Throwable) {
+                    }
                     val res = chain.proceed()
                     try {
                         val args = chain.args

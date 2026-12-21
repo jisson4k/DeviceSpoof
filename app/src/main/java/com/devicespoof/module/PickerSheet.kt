@@ -78,12 +78,23 @@ class PickerSheet(private val act: Activity) {
         val dlg = Dialog(act, android.R.style.Theme_DeviceDefault_NoActionBar)
         val root = LinearLayout(act).apply {
             orientation = LinearLayout.VERTICAL
-            background = round(BG, 20)
+            setBackgroundColor(BG)
             setPadding(dp(14), dp(8), dp(14), dp(8))
         }
-        // drag handle + title row
-        root.addView(View(act).apply { background = round(BORDER, 3) },
-            LinearLayout.LayoutParams(dp(40), dp(5)).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = dp(10) })
+        // Full screen, edge to edge: the status bar and the navigation bar / keyboard pad the page, nothing sits under them
+        root.setOnApplyWindowInsetsListener { v, insets ->
+            var top: Int; var bottom: Int
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                val i = insets.getInsets(android.view.WindowInsets.Type.systemBars() or android.view.WindowInsets.Type.ime() or android.view.WindowInsets.Type.displayCutout())
+                top = i.top; bottom = i.bottom
+            } else {
+                top = insets.systemWindowInsetTop
+                bottom = insets.systemWindowInsetBottom
+            }
+            v.setPadding(dp(14), dp(10) + top, dp(14), dp(8) + bottom)
+            insets
+        }
+        // title row
         val head = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         head.addView(TextView(act).apply {
             text = title; textSize = 18f; setTextColor(WHITE); setTypeface(typeface, Typeface.BOLD)
@@ -308,15 +319,23 @@ class PickerSheet(private val act: Activity) {
 
         dlg.setContentView(root)
         dlg.window?.let { w ->
-            w.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-            val h = (act.resources.displayMetrics.heightPixels * 0.9).toInt()
-            w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, h)
-            w.setGravity(Gravity.BOTTOM)
-            w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-            w.setDimAmount(0.6f)
-            w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN)
-            try { w.attributes = w.attributes.apply { windowAnimations = android.R.style.Animation_InputMethod } } catch (_: Throwable) {}
+            w.setBackgroundDrawable(ColorDrawable(BG))
+            w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            try {
+                w.statusBarColor = Color.TRANSPARENT
+                w.navigationBarColor = Color.TRANSPARENT
+                if (android.os.Build.VERSION.SDK_INT >= 30) {
+                    w.setDecorFitsSystemWindows(false)
+                } else {
+                    @Suppress("DEPRECATION")
+                    w.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+                        View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                    w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN)
+                }
+            } catch (_: Throwable) {}
+            try { w.attributes = w.attributes.apply { windowAnimations = android.R.style.Animation_Activity } } catch (_: Throwable) {}
         }
         dlg.show()
+        root.requestApplyInsets()
     }
 }
