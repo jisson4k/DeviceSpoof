@@ -277,9 +277,17 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(16), dp(8), dp(12), dp(8))
         }
-        top.addView(TextView(this).apply {
+        backBtn = TextView(this).apply {
+            text = "‹"; textSize = 28f; setTextColor(WHITE); setPadding(0, 0, dp(14), dp(2))
+            contentDescription = T("返回", "Back"); visibility = View.GONE
+            setOnClickListener { goHome() }
+        }
+        top.addView(backBtn)
+        titleView = TextView(this).apply {
             text = "Mirage"; textSize = 21f; setTextColor(WHITE); setTypeface(typeface, Typeface.BOLD)
-        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+        }
+        top.addView(titleView, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         statusChip = TextView(this).apply {
             textSize = 11f; setTextColor(MUTED); setPadding(dp(10), dp(5), dp(10), dp(5))
             background = rounded(CARD, 14, BORDER)
@@ -293,9 +301,11 @@ class MainActivity : Activity() {
         }
         top.addView(statusChip, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(8) })
         val langLabel = when (L10n.mode(this)) { "en" -> "EN"; "zh" -> "中文"; else -> T("自动", "Auto") }
-        top.addView(smallButton(langLabel) { showLanguageDialog() }, LinearLayout.LayoutParams(
+        langBtn = smallButton(langLabel) { showLanguageDialog() }
+        top.addView(langBtn, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(6) })
-        top.addView(smallButton("?") { showHelp() })
+        gearBtn = smallButton("⚙") { goSettings() }.apply { contentDescription = T("设置", "Settings") }
+        top.addView(gearBtn)
         frame.addView(top)
 
         // ---- tab pages ----
@@ -334,19 +344,25 @@ class MainActivity : Activity() {
         quick.addView(qRow)
         val pRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(6), 0, 0) }
         editRow = pRow.apply { visibility = View.GONE }
-        configBtn = smallButton(T("配置：默认", "Profile: Default")) { switchTo(null); selectTab(TAB_APPS) }
+        configBtn = smallButton(T("配置：默认", "Profile: Default")) { switchTo(null); selectTab(TAB_DEVICE) }
         pRow.addView(configBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         resetOverrideBtn = smallButton(T("跟随默认", "Use default")) { confirmResetOverride() }.apply { visibility = View.GONE }
         pRow.addView(resetOverrideBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(6) })
         quick.addView(pRow)
+        liveBar = makeCard(null).apply { visibility = View.GONE }
+        liveBar.addView(TextView(this).apply {
+            text = T("此配置未启用。这里的修改只保存到它自己。", "This profile isn't live. Changes here save to it only.")
+            textSize = 12f; setTextColor(MUTED); setPadding(0, 0, 0, dp(8))
+        })
+        liveBar.addView(smallButton(T("启用此配置", "Make live")) { viewingPhone?.let { n -> goHome(); activatePhone(n) } })
+        page(TAB_DEVICE).addView(liveBar)
         page(TAB_DEVICE).addView(quick)
 
         // ---- field groups, folded, each on its tab ----
         val openState = prefs.getStringSet("ui_open", emptySet()) ?: emptySet()
         for (group in SpoofSchema.groups) {
             val tab = when (group) {
-                SpoofSchema.G_SIM, SpoofSchema.G_SIM2, SpoofSchema.G_CELL, SpoofSchema.G_CELL2 -> TAB_SIM
-                SpoofSchema.G_NET, SpoofSchema.G_SYS -> TAB_NET
+                // one page per profile: every section folded on it, in order
                 else -> TAB_DEVICE
             }
             val (content2, refresh) = makeCollapsible(SpoofSchema.groupTitle(group), group in openState, group) { groupSummary(group) }
@@ -410,7 +426,7 @@ class MainActivity : Activity() {
         // Profiles tab: the list of profiles (one live), then the live profile's settings and its apps
         phoneList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         page(TAB_APPS).addView(phoneList, 0)
-        page(TAB_APPS).addView(sysCard, 1)
+        settingsTop = sysCard
         refreshPhones()
 
         val scopeCard = makeCard(null)
@@ -425,13 +441,18 @@ class MainActivity : Activity() {
         targetBtn = smallButton(T("选择", "Choose")) { showTargetsDialog() }
         scRow.addView(targetBtn)
         scopeCard.addView(scRow)
-        page(TAB_APPS).addView(scopeCard)
+        page(TAB_DEVICE).addView(TextView(this).apply {
+            text = T("应用", "Apps"); textSize = 12f; setTextColor(ACCENT_LIGHT)
+            setTypeface(typeface, Typeface.BOLD); setPadding(dp(4), dp(14), 0, dp(6))
+        })
+        page(TAB_DEVICE).addView(scopeCard)
 
         appsList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        page(TAB_APPS).addView(appsList)
+        page(TAB_DEVICE).addView(appsList)
         renderAppsList()
 
         // ---- Settings: live status board ----
+        page(TAB_SETTINGS).addView(settingsTop)
         buildSettingsPage(page(TAB_SETTINGS))
 
         // ---- compact Save, above the bottom bar ----
@@ -446,7 +467,6 @@ class MainActivity : Activity() {
         })
 
         // ---- bottom navigation bar, docked like major apps; its background runs under the system nav bar ----
-        frame.addView(View(this).apply { setBackgroundColor(BORDER) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1))
         val nav = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; setBackgroundColor(NAV_BG)
             setPadding(0, dp(6), 0, dp(6))
@@ -473,7 +493,7 @@ class MainActivity : Activity() {
             tabViews.add(Triple(pill, ic, label))
             nav.addView(item, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         }
-        frame.addView(nav)
+        // no bottom bar: Profiles is the front page, a profile opens its own page, ⚙ opens settings
 
         // Edge-to-edge (forced on Android 15): header clears the status bar, the bar clears the nav bar
         frame.setOnApplyWindowInsetsListener { _, insets ->
@@ -487,7 +507,7 @@ class MainActivity : Activity() {
                 b = insets.systemWindowInsetBottom
             }
             top.setPadding(dp(16), dp(8) + t, dp(12), dp(8))
-            nav.setPadding(0, dp(6), 0, dp(6) + b)
+            content.setPadding(0, 0, 0, b)
             insets
         }
         // Mirage opens on the Profiles list
@@ -508,7 +528,23 @@ class MainActivity : Activity() {
             tv.third.setTextColor(if (on) WHITE else MUTED)
             tv.third.setTypeface(null, if (on) Typeface.BOLD else Typeface.NORMAL)
         }
-        if (::saveBtn.isInitialized) saveBtn.visibility = if (i == TAB_SETTINGS) View.GONE else View.VISIBLE
+        // changes save on their own (leaving a profile, leaving the app)
+        if (::saveBtn.isInitialized) saveBtn.visibility = View.GONE
+        if (::titleView.isInitialized) {
+            val home = i == TAB_APPS
+            backBtn.visibility = if (home) View.GONE else View.VISIBLE
+            statusChip.visibility = if (home) View.VISIBLE else View.GONE
+            langBtn.visibility = if (home) View.VISIBLE else View.GONE
+            gearBtn.visibility = if (home) View.VISIBLE else View.GONE
+            titleView.text = when {
+                home -> "Mirage"
+                i == TAB_SETTINGS -> T("设置", "Settings")
+                editingApp != null -> appLabelMap()[editingApp!!] ?: editingApp!!
+                else -> (viewingPhone ?: phoneRoot().optString("active", T("默认", "Default"))) + if (viewingPhone == null) T(" · 使用中", " · live") else ""
+            }
+            liveBar.visibility = if (i == TAB_DEVICE && viewingPhone != null) View.VISIBLE else View.GONE
+            pageScrolls.getOrNull(i)?.scrollTo(0, 0)
+        }
         if (i == TAB_SETTINGS) startBoard() else stopBoard()
     }
 
@@ -711,7 +747,7 @@ class MainActivity : Activity() {
             val a = acts[i]
             val cur = phoneRoot(); val l = cur.optJSONObject("list") ?: JSONObject()
             when (a) {
-                T("编辑身份", "Edit identity") -> { editingApp = null; loadSaved(); refreshHeader(); refreshConfigBtn(); selectTab(TAB_DEVICE) }
+                T("编辑身份", "Edit identity") -> openPhone(n)
                 T("启用", "Make live") -> activatePhone(n)
                 T("删除", "Delete") -> AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                     .setTitle(T("删除 $n？", "Delete $n?")).setMessage(T("应用的配置数据保留在各应用的配置里。", "Its apps' sandboxed data stays under each app's profiles."))
@@ -756,7 +792,7 @@ class MainActivity : Activity() {
         head.addView(smallButton(T("＋ 新建", "+ New")) { newPhone() })
         phoneList.addView(head)
         for (n in names) {
-            val f = list.optJSONObject(n)
+            val f = if (n == active) JSONObject(savedDefaultFields() as Map<*, *>).put("_targets", org.json.JSONArray(targets.toList())) else list.optJSONObject(n)
             val live = n == active && on
             val card = makeCard(null)
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
@@ -788,7 +824,8 @@ class MainActivity : Activity() {
                 }
             })
             card.addView(row)
-            card.setOnClickListener { phoneMenu(n) }
+            card.setOnClickListener { openPhone(n) }
+            card.setOnLongClickListener { phoneMenu(n); true }
             phoneList.addView(card)
         }
     }
@@ -849,8 +886,8 @@ class MainActivity : Activity() {
             row.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             row.addView(TextView(this).apply { text = "›"; textSize = 20f; setTextColor(MUTED) })
             card.addView(row)
-            card.setOnClickListener { showProfiles(pkg, label) }
-            card.setOnLongClickListener { removeApp(pkg, label) {}; true }
+            card.setOnClickListener { if (viewingPhone != null) toast(T("先启用此配置", "Make this profile live first")) else showProfiles(pkg, label) }
+            card.setOnLongClickListener { if (viewingPhone == null) removeApp(pkg, label) {}; true }
             appsList.addView(card)
         }
     }
@@ -1325,7 +1362,58 @@ class MainActivity : Activity() {
     override fun onPause() {
         super.onPause()
         stopBoard()
+        if (currentTab == TAB_DEVICE) saveAll(null)
     }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        if (currentTab != TAB_APPS) goHome() else super.onBackPressed()
+    }
+
+    private lateinit var backBtn: TextView
+    private lateinit var titleView: TextView
+    private lateinit var langBtn: Button
+    private lateinit var gearBtn: Button
+    private lateinit var liveBar: LinearLayout
+    private lateinit var settingsTop: View
+    /** The profile open on the profile page when it isn't the live one (null = the live one). */
+    private var viewingPhone: String? = null
+    private val liveTargets = LinkedHashSet<String>()
+
+    /** Opens a profile's own page. The live one edits the phone; another one edits only its saved record. */
+    private fun openPhone(n: String) {
+        if (currentTab == TAB_DEVICE) leaveProfile()
+        val live = phoneRoot().optString("active", T("默认", "Default"))
+        editingApp = null
+        if (n == live) { viewingPhone = null; loadSaved() }
+        else {
+            viewingPhone = n
+            liveTargets.clear(); liveTargets.addAll(targets)
+            val f = phoneRoot().optJSONObject("list")?.optJSONObject(n) ?: JSONObject()
+            targets.clear(); f.optJSONArray("_targets")?.let { a -> for (i in 0 until a.length()) targets.add(a.getString(i)) }
+            for ((k, row) in rows) { val v = f.optString(k, ""); row.edit.setText(v); row.check.isChecked = v.isNotEmpty() }
+        }
+        refreshHeader(); refreshConfigBtn(); refreshTargetBtn(); renderAppsList()
+        selectTab(TAB_DEVICE)
+    }
+
+    /** Saves what's open on the profile page and puts the live identity back in the editor. */
+    private fun leaveProfile() {
+        saveAll(null)
+        if (editingApp != null) { editingApp = null; if (viewingPhone == null) loadSaved() }
+        if (viewingPhone != null) {
+            targets.clear(); targets.addAll(liveTargets); viewingPhone = null
+            loadSaved()
+        }
+        refreshHeader(); refreshConfigBtn(); refreshTargetBtn(); renderAppsList()
+    }
+
+    private fun goHome() {
+        if (currentTab == TAB_DEVICE) leaveProfile()
+        selectTab(TAB_APPS); refreshPhones()
+    }
+
+    private fun goSettings() { selectTab(TAB_SETTINGS) }
 
     /** Root and the props module, checked once per visit (su remembers the grant). */
     private fun checkRoot() {
@@ -1789,6 +1877,17 @@ class MainActivity : Activity() {
         // 保存前再尝试一次「语言地区 → 时区」自动匹配（处理恰好在输入框里编辑完直接点保存的情况）
         rows["locale"]?.edit?.text?.toString()?.trim()?.let { syncTimeZoneFromLocale(it) }
 
+        viewingPhone?.takeIf { editingApp == null }?.let { vp ->
+            val r = phoneRoot(); val l = r.optJSONObject("list") ?: JSONObject()
+            val old = l.optJSONObject(vp) ?: JSONObject()
+            val o = JSONObject()
+            for ((k, row) in rows) { val v = row.edit.text.toString().trim(); if (row.check.isChecked && v.isNotEmpty()) o.put(k, v) }
+            o.put("_targets", org.json.JSONArray(targets.toList()))
+            old.optJSONObject("_apps")?.let { o.put("_apps", it) }
+            l.put(vp, o); prefs.edit().putString("phone_profiles", r.put("list", l).toString()).commit()
+            if (tip != null) toast(tip)
+            return true
+        }
         val fieldMap = LinkedHashMap<String, String>()
         val editor = prefs.edit()
         val pkg = editingApp
@@ -2550,7 +2649,7 @@ class MainActivity : Activity() {
                     runOnUiThread { if (err.isNotEmpty()) toast(if (err == "root") T("作用域未更新：需要 root", "Scope not updated: needs root") else T("作用域未更新：$err", "Scope not updated: $err")) }
                 }.start()
                 // apps added inside the live profile get their own sandboxed data at once
-                if (editingApp == null) {
+                if (editingApp == null && viewingPhone == null) {
                     saveAll(null)
                     val live = phoneRoot().optString("active", T("默认", "Default"))
                     storePhone(phoneRoot(), live)
