@@ -1026,12 +1026,15 @@ class HookEngine(
         val sb = StringBuilder("(function(){if(window.__mrg)return;window.__mrg=1;try{var D=function(o,p,v){try{Object.defineProperty(o,p,{get:function(){return v},configurable:true})}catch(e){}};")
         val vendor = if (isApple) "Apple Inc." else "Google Inc."
         if (gpu != null) {
-            sb.append("var ov="$vendor",orr=${jsStr(gpu)};function P(C){if(!C||!C.prototype)return;var g=C.prototype.getParameter;C.prototype.getParameter=function(p){if(p===37445)return ov;if(p===37446)return orr;if(p===7936)return ov;if(p===7937)return orr;return g.apply(this,arguments)}}P(window.WebGLRenderingContext);P(window.WebGL2RenderingContext);")
+            sb.append("var ov=\"$vendor\",orr=${jsStr(gpu)};function P(C){if(!C||!C.prototype)return;var g=C.prototype.getParameter;C.prototype.getParameter=function(p){if(p===37445)return ov;if(p===37446)return orr;if(p===7936)return ov;if(p===7937)return orr;return g.apply(this,arguments)}}P(window.WebGLRenderingContext);P(window.WebGL2RenderingContext);")
         }
         if (mem != null) sb.append("D(navigator,'deviceMemory',$mem);")
         if (cores != null) sb.append("D(navigator,'hardwareConcurrency',$cores);")
         if (screen != null) {
-            val (w, h) = screen
+            // JS reads CSS pixels: device px / pixel ratio
+            val r = dpr ?: 1.0
+            val w = Math.round(screen[0] / r)
+            val h = Math.round(screen[1] / r)
             sb.append("D(screen,'width',$w);D(screen,'height',$h);D(screen,'availWidth',$w);D(screen,'availHeight',$h);")
             if (dpr != null) sb.append("D(window,'devicePixelRatio',$dpr);")
         }
@@ -1045,7 +1048,7 @@ class HookEngine(
         return sb.toString()
     }
 
-    private fun jsStr(s: String): String = """ + s.replace("\", "\\").replace(""", "\"") + """
+    private fun jsStr(s: String): String = "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
     // ------------------------------------------------------------------ status-bar carrier text (SPN / PLMN broadcast)
 
