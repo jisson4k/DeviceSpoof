@@ -54,7 +54,7 @@ if grep -q 'text="+ New' ui.xml || grep -q '＋' ui.xml; then echo 'FAIL: double
 echo "OK opens on profiles home"
 
 # a profile opens its own page: identity header with its apps strip, then every section
-tapdesc 'Default'; alive; dump; need 'Pick model'; need 'Apps in this profile · 0'
+tapdesc 'Default'; alive; sleep 2; dump; need 'Country'; need 'Apps in this profile · 0'
 tap 'Choose'; alive; dump; need 'Select shown'
 tapfirst; alive; dump; tap 'Done · 1'; alive; sleep 2; dump; need 'Apps in this profile · 1'; need 'content-desc="App: '; echo "OK app picker + strip"
 tapdesc 'App: '; alive; dump; need 'Main'; need 'Launch'; need 'Home'; need 'Remove from Mirage'
@@ -77,7 +77,7 @@ swipeup; swipeup; swipeup; alive; dump; need 'Live monitor'; need 'Export'; need
 adb shell input keyevent KEYCODE_BACK; sleep 2; alive; dump; need 'Profiles · '
 tapdesc 'Default'; alive; dump
 if grep -q 'Use default' ui.xml; then echo 'FAIL: per-app editor showing on profile page'; exit 1; fi
-tap 'Pick model'; alive; dump; need ' shown'; echo "OK model picker"
+tap 'Model'; alive; dump; need ' shown'; echo "OK model picker"
 adb shell input keyevent KEYCODE_BACK; sleep 2; alive
 
 # ScopeTool against both LSPosed database layouts (only where the emulator gives root + sqlite3)
