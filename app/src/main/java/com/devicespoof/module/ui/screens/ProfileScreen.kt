@@ -442,6 +442,7 @@ fun ProfileScreen(
                         fieldStates = state.fields,
                         gpsError = state.gpsError && group == SpoofSchema.G_SYS,
                         hasGenerator = { controller.hasGenerator(it) },
+                        lockedKeys = state.lockedKeys,
                         onToggle = { onToggleGroup(group) },
                         onAction = when (group) {
                             SpoofSchema.G_SIM -> T("选择国家 / 运营商", "Choose country / carrier") to { onOpenCountryPicker(1) }
@@ -742,6 +743,7 @@ private fun CollapsibleFieldGroupCard(
     fieldStates: Map<String, FieldState>,
     gpsError: Boolean,
     hasGenerator: (String) -> Boolean,
+    lockedKeys: Set<String> = emptySet(),
     onToggle: () -> Unit,
     onAction: Pair<String, () -> Unit>?,
     onUpdateField: (String, Boolean, String) -> Unit,
@@ -825,6 +827,8 @@ private fun CollapsibleFieldGroupCard(
                 fields.forEach { def ->
                     val st = fieldStates[def.key] ?: FieldState()
                     val isLong = st.value.length > 36
+                    // 27e: Language / Time locked in Settings: read-only here, same value on every profile
+                    val locked = def.key in lockedKeys
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -834,11 +838,12 @@ private fun CollapsibleFieldGroupCard(
                             checked = st.on,
                             onCheckedChange = { onUpdateField(def.key, it, st.value) },
                             description = def.label,
+                            enabled = !locked,
                             compact = true
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = def.label,
+                                text = if (locked) def.label + T(" · 已在设置中锁定", " · locked in Settings") else def.label,
                                 fontSize = 11.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -847,6 +852,7 @@ private fun CollapsibleFieldGroupCard(
                             OutlinedTextField(
                                 value = st.value,
                                 onValueChange = { onUpdateField(def.key, st.on || it.isNotEmpty(), it) },
+                                enabled = !locked,
                                 singleLine = true,
                                 placeholder = { Text(def.hint, fontSize = 12.sp) },
                                 textStyle = MirageMonoStyle.copy(
@@ -867,7 +873,7 @@ private fun CollapsibleFieldGroupCard(
                                 )
                             }
                         }
-                        if (hasGenerator(def.key)) {
+                        if (hasGenerator(def.key) && !locked) {
                             IconButton(onClick = { onGenerateField(def.key) }, modifier = Modifier.size(36.dp)) {
                                 Icon(
                                     imageVector = Icons.Rounded.Casino,
@@ -877,7 +883,7 @@ private fun CollapsibleFieldGroupCard(
                                 )
                             }
                         }
-                        if (def.key == "locale") {
+                        if (def.key == "locale" && !locked) {
                             IconButton(onClick = onOpenLocalePicker, modifier = Modifier.size(36.dp)) {
                                 Icon(
                                     imageVector = Icons.Rounded.Public,

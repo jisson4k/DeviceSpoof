@@ -12,8 +12,8 @@ android {
         applicationId = "app.mirage.zh"
         minSdk = 29
         targetSdk = 35
-        versionCode = 36
-        versionName = "5.2.0"
+        versionCode = 37
+        versionName = "5.3.0"
     }
 
     // release 签名：只有存在 KEYSTORE_FILE 环境变量且文件存在时才启用（GitHub Actions 通过 Secrets 提供）
@@ -56,9 +56,9 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
     // LSPosed 现代 API（libxposed API 101），运行时由 LSPosed 框架提供
-    compileOnly("io.github.libxposed:api:101.0.1")
+    compileOnly("io.github.libxposed:api:102.0.0")
     // 远程偏好服务：提供 io.github.libxposed.service.XposedProvider（authority = <包名>.XposedService）
-    implementation("io.github.libxposed:service:101.0.0") {
+    implementation("io.github.libxposed:service:102.0.0") {
         // 该库自带的 kotlin-stdlib 2.2 与工程的 Kotlin 2.0 编译器不兼容，统一用工程自带版本
         exclude(group = "org.jetbrains.kotlin")
     }

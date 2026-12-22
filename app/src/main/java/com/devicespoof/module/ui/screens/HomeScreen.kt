@@ -706,11 +706,7 @@ private fun ProfileCardItem(
                     )
                 }
             }
-            MirageSwitch(
-                checked = profile.isLive,
-                onCheckedChange = onSetLive,
-                description = T("启用此配置", "Make this profile live")
-            )
+            // 27h: menu first, switch on the far right edge, in line with the master switch above
             IconButton(onClick = onMenuClick) {
                 Icon(
                     imageVector = Icons.Rounded.MoreVert,
@@ -718,6 +714,11 @@ private fun ProfileCardItem(
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+            MirageSwitch(
+                checked = profile.isLive,
+                onCheckedChange = onSetLive,
+                description = T("启用此配置", "Make this profile live")
+            )
         }
 
         // Overlapping 24dp AppIcon row (R1)

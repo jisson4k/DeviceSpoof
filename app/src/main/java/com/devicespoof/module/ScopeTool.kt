@@ -18,6 +18,8 @@ object ScopeTool {
             val lines = File(args[0]).readLines().map { it.trim() }.filter { it.isNotEmpty() }
             val path = DB_PATHS.firstOrNull { File(it).exists() } ?: run { println("MIRAGE_ERR no LSPosed database"); return }
             val db = SQLiteDatabase.openDatabase(path, null, SQLiteDatabase.OPEN_READWRITE)
+            // 27c: wait for lspd instead of failing (and leaving LSPosed half-updated) when it holds the DB
+            try { db.rawQuery("PRAGMA busy_timeout=5000", null).use { it.moveToFirst() } } catch (_: Throwable) {}
             var added = 0; var removed = 0
             db.beginTransaction()
             try {

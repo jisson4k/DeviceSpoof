@@ -162,4 +162,22 @@ object Gen {
         "google" -> Rand.digits(2) + Rand.alnum(12)
         else -> Rand.alnum(10)
     }
+
+    /** Processes whose telephony reads drive mobile data; they always see the real network. */
+    val DATA_PROCS = listOf(
+        "system_server", "com.android.networkstack", "com.google.android.networkstack",
+        "com.android.networkstack.process", "com.android.carrierconfig", "com.android.providers.telephony",
+        "com.android.networkstack.tethering", "com.google.android.networkstack.tethering"
+    )
+
+    /**
+     * Pure (unit-tested): is a binder caller part of the data plumbing (gets REAL carrier/towers)?
+     * [appsOnly] = data guard tripped: then every non-app caller is treated as plumbing.
+     */
+    fun isDataPlumbing(uid: Int, proc: String, appsOnly: Boolean): Boolean {
+        if (uid == 1073 /* network_stack */) return true
+        if (DATA_PROCS.any { proc == it || proc.startsWith("$it:") }) return true
+        if (appsOnly) return uid < 10000 && proc != "com.android.settings" && !proc.startsWith("com.android.systemui")
+        return false
+    }
 }

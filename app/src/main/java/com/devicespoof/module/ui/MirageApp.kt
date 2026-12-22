@@ -192,6 +192,8 @@ fun MirageApp(
                     onStopPolling = { viewModel.stopBoardPolling() },
                     onRecheck = { viewModel.recheckRoot() },
                     onToggleSystemWide = { viewModel.toggleSystemWide(it) },
+                    onSetTimeLock = { on, v -> viewModel.setTimeLock(on, v) },
+                    onSetLanguageLock = { on, v -> viewModel.setLanguageLock(on, v) },
                     onToggleAutoScope = { viewModel.toggleAutoScope(it) },
                     onOpenExcludes = { navController.navigate("pick_exclude") },
                     onToggleMonitorPause = { viewModel.toggleMonitorPause() },

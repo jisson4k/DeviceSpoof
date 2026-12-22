@@ -14,16 +14,21 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         L10n.init(this)
+        RemotePrefs.locksJson = Locks.json(this)
         try {
             XposedServiceHelper.registerListener(object : XposedServiceHelper.OnServiceListener {
                 override fun onServiceBind(service: XposedService) {
                     RemotePrefs.service = service
+                    RemotePrefs.connected.value = true
                     val ok = RemotePrefs.publishFromLocal(this@App)
                     Log.i("DeviceSpoof", "XposedService bound, publish cached config=$ok")
                 }
 
                 override fun onServiceDied(service: XposedService) {
-                    if (RemotePrefs.service === service) RemotePrefs.service = null
+                    if (RemotePrefs.service === service) {
+                        RemotePrefs.service = null
+                        RemotePrefs.connected.value = false
+                    }
                     Log.i("DeviceSpoof", "XposedService died")
                 }
             })

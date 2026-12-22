@@ -22,6 +22,13 @@ object RemotePrefs {
     @Volatile
     var service: XposedService? = null
 
+    /** Live LSPosed connection for the UI (bind arrives a moment after a cold start / soft restart). */
+    val connected = kotlinx.coroutines.flow.MutableStateFlow(false)
+
+    /** Settings locks JSON, published next to every blob (see [Locks]). */
+    @Volatile
+    var locksJson: String = "{}"
+
     /** 把默认配置与按应用单独配置写入 LSPosed 远程偏好；未连接框架或写入失败返回 false */
     fun publish(blob: String, appBlobsJson: String = "{}"): Boolean {
         val svc = service ?: return false
@@ -30,6 +37,7 @@ object RemotePrefs {
             val ok = sp.edit()
                 .putString(SpoofSchema.BLOB_KEY, blob)
                 .putString(SpoofSchema.APP_BLOBS_KEY, appBlobsJson)
+                .putString(SpoofSchema.LOCKS_KEY, locksJson)
                 .commit()
             Log.i(TAG, "publish remote prefs: ok=$ok, defaultBytes=${blob.length}, appBlobs=${appBlobsJson.length}")
             ok
@@ -43,6 +51,7 @@ object RemotePrefs {
     fun publishFromLocal(ctx: Context): Boolean {
         return try {
             val sp = ctx.getSharedPreferences(SpoofSchema.PREFS, Context.MODE_PRIVATE)
+            locksJson = Locks.json(ctx)
             val blob = sp.getString(SpoofSchema.BLOB_KEY, null)
             if (blob.isNullOrBlank()) return false
             val appBlobs = sp.getString(SpoofSchema.APP_BLOBS_KEY, "{}") ?: "{}"

@@ -35,6 +35,8 @@ object SpoofSchema {
      * LSPosed remote prefs. A target process prefers its own blob, else the default one.
      */
     const val APP_BLOBS_KEY = "app_blobs"
+    /** Settings locks + data guard, overlaid on every profile by the hooks: {"timezone","locale","_tw_apps"}. */
+    const val LOCKS_KEY = "locks"
 
     // Group ids (stable, never shown directly)
     const val G_BUILD = "build"

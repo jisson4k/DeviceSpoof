@@ -1332,6 +1332,36 @@ class HookEngine(
     /** Slot whose real carrier is [plmn]; -1 when unknown or when both SIMs share that carrier. */
     private fun slotForPlmn(plmn: String?): Int = Gen.slotForPlmn(plmn, realPlmns())
 
+
+    // ================================================================== data carve-out (todo 27a/27f)
+
+    private val procNames = java.util.concurrent.ConcurrentHashMap<Int, String>()
+
+    private fun procName(pid: Int): String = procNames.getOrPut(pid) {
+        try { java.io.File("/proc/$pid/cmdline").readText().substringBefore('\u0000').trim() } catch (_: Throwable) { "" }
+    }
+
+    /**
+     * True when the binder caller is part of the data plumbing: system_server (ConnectivityService,
+     * NetworkPolicy, data/APN policy), NetworkStack (validation probe, captive portal, DNS), or the
+     * carrier config / APN provider. They read the REAL carrier, serving cell and country so mobile data
+     * keeps working on the real SIM. Everyone else (apps, SystemUI, Settings, SIM toolkit, LPA, carrier
+     * apps, and the phone's own outgoing notifications that feed TelephonyRegistry listeners) keeps the
+     * fake towers phone-wide. With the data guard tripped (field _tw_apps), only real apps get fakes.
+     */
+    private fun dataCaller(): Boolean = try {
+        val pid = android.os.Binder.getCallingPid()
+        if (pid == android.os.Process.myPid()) {
+            // outgoing notification from the phone process itself
+            fields["_tw_apps"] == "1"
+        } else {
+            val uid = android.os.Binder.getCallingUid() % 100000
+            Gen.isDataPlumbing(uid, procName(pid), fields["_tw_apps"] == "1")
+        }
+    } catch (_: Throwable) {
+        false
+    }
+
     // ================================================================== system-wide: phone process
 
     /**
@@ -1413,13 +1443,17 @@ class HookEngine(
         hookServer(psi, "getIccSerialForSubscriber") { a -> sim(slotOfSub(intArg(a) ?: -1), "sim_serial") }
         hookServer(psi, "getLine1NumberForSubscriber") { a -> sim(slotOfSub(intArg(a) ?: -1), "phone_number") }
         hookServer(psi, "getMsisdnForSubscriber") { a -> sim(slotOfSub(intArg(a) ?: -1), "phone_number") }
-        hookServer(pim, "getNetworkCountryIsoForPhone") { a -> sim(intArg(a) ?: 0, "sim_country")?.lowercase() }
+        hookServer(pim, "getNetworkCountryIsoForPhone") { a -> if (!dataCaller()) sim(intArg(a) ?: 0, "sim_country")?.lowercase() else null }
 
         // SubscriptionInfo leaving the phone process (status bar, Settings, every app)
         try {
             hookOne(SubscriptionInfo::class.java.getDeclaredMethod("writeToParcel", android.os.Parcel::class.java, Int::class.javaPrimitiveType), object : XposedInterface.Hooker {
                 override fun intercept(chain: XposedInterface.Chain): Any? {
                     val si = chain.thisObject as? SubscriptionInfo ?: return chain.proceed()
+                    // Data carve-out: the phone's own data stack (radio uid), NetworkStack and other
+                    // system consumers must see the REAL carrier so APN match / roaming / validation
+                    // work on the real SIM. Only apps and the status bar get the faked carrier.
+                    if (dataCaller()) return chain.proceed()
                     val slot = try { si.simSlotIndex.coerceAtLeast(0) } catch (_: Throwable) { 0 }
                     val saved = ArrayList<Pair<String, Any?>>()
                     fun put(f: String, v: Any?) {
@@ -1453,6 +1487,9 @@ class HookEngine(
             hookOne(ServiceState::class.java.getDeclaredMethod("writeToParcel", android.os.Parcel::class.java, Int::class.javaPrimitiveType), object : XposedInterface.Hooker {
                 override fun intercept(chain: XposedInterface.Chain): Any? {
                     val ss = chain.thisObject as? ServiceState ?: return chain.proceed()
+                    // Data carve-out (see SubscriptionInfo): keep the real registration for the phone's
+                    // own data decisions and NetworkStack; only apps / status bar see the fake operator.
+                    if (dataCaller()) return chain.proceed()
                     val restores = ArrayList<() -> Unit>()
                     val prevSlot = parcelSlot.get()
                     try {
@@ -1507,6 +1544,9 @@ class HookEngine(
                     hookOne(m, object : XposedInterface.Hooker {
                         override fun intercept(chain: XposedInterface.Chain): Any? {
                             val id = chain.thisObject ?: return chain.proceed()
+                            // Data carve-out (see SubscriptionInfo): real towers for the data stack /
+                            // NetworkStack; apps and the status bar still get the faked serving cell.
+                            if (dataCaller()) return chain.proceed()
                             val seed = try { (findField(id.javaClass, if (n.contains("Nr")) "mNci" else if (n.contains("Lte")) "mCi" else "mCid")?.get(id) as? Number)?.toLong() ?: 0L } catch (_: Throwable) { 0L }
                             val index = (Math.floorMod(seed, 8L)).toInt()
                             // Which SIM is this tower for? Its real MCC/MNC tells (works for eSIM too:

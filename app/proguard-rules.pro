@@ -12,3 +12,4 @@
 # Compose / AndroidX: let R8 shrink the unused material-icons-extended set but keep runtime bits.
 -dontwarn org.jetbrains.annotations.**
 -keepattributes *Annotation*, Signature, InnerClasses, EnclosingMethod
+-dontwarn io.github.libxposed.annotation.**

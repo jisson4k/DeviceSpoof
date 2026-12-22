@@ -119,11 +119,15 @@ class ModuleMain : XposedModule() {
             val now = android.os.SystemClock.elapsedRealtime()
             if (now - liveCheckedAt > 1500L) {
                 liveCheckedAt = now
-                val blob = try { getRemotePreferences(SpoofSchema.PREFS).getString(SpoofSchema.BLOB_KEY, null) } catch (_: Throwable) { null }
+                val blob = try {
+                    val sp = getRemotePreferences(SpoofSchema.PREFS)
+                    sp.getString(SpoofSchema.BLOB_KEY, null)?.let { it + "\u0000" + sp.getString(SpoofSchema.LOCKS_KEY, "") }
+                } catch (_: Throwable) { null }
                 if (blob != liveBlob) {
                     liveBlob = blob
-                    liveFields = if (blob != null && isSystemWide(blob)) {
-                        try { parseFields("android", blob, enforceTargets = false) ?: emptyMap() } catch (_: Throwable) { emptyMap() }
+                    val b = blob?.substringBefore("\u0000")
+                    liveFields = if (b != null && isSystemWide(b)) {
+                        try { parseFields("android", b, enforceTargets = false) ?: emptyMap() } catch (_: Throwable) { emptyMap() }
                     } else emptyMap()
                 }
             }
@@ -304,6 +308,13 @@ class ModuleMain : XposedModule() {
             val v = fieldsObj.optString(k, "")
             if (v.isNotEmpty()) fields[k] = v
         }
-        return if (fields.isEmpty()) null else fields
+        if (fields.isEmpty()) return null
+        // Settings locks (Language / Time) and the data guard win over every profile
+        try {
+            val raw = getRemotePreferences(SpoofSchema.PREFS).getString(SpoofSchema.LOCKS_KEY, null)
+            if (!raw.isNullOrBlank()) Locks.overlay(fields, JSONObject(raw))
+        } catch (_: Throwable) {
+        }
+        return fields
     }
 }

@@ -40,6 +40,13 @@ data class MirageUiState(
     val autoScopeOn: Boolean = false,
     val excludeCount: Int = 0,
     val lspConnected: Boolean = false,
+    // Settings locks (todo 27e)
+    val lockTzOn: Boolean = false,
+    val lockTz: String = "",
+    val lockLocOn: Boolean = false,
+    val lockLoc: String = "",
+    val lockedKeys: Set<String> = emptySet(),
+    val dataGuard: Boolean = false,
     val lspSummary: String = "",
     val lspScopeSize: Int? = null,
     val rootState: Boolean? = null,
@@ -102,6 +109,13 @@ class MirageViewModel(application: Application) : AndroidViewModel(application) 
 
     init {
         refreshAllSnapshot()
+        // 27c: LSPosed's service binds a moment after a cold start / soft restart; follow it live
+        // instead of showing "LSPosed off" until the next resume.
+        viewModelScope.launch {
+            RemotePrefs.connected.collect { c ->
+                if (c != _state.value.lspConnected) refreshAllSnapshot()
+            }
+        }
         viewModelScope.launch(Dispatchers.IO) {
             val labels = controller.appLabelMap()
             val groups = Presets.groups(getApplication())
@@ -132,9 +146,16 @@ class MirageViewModel(application: Application) : AndroidViewModel(application) 
             }
         } else ""
         val scopeSize = try { svc?.scope?.size } catch (_: Throwable) { null }
-        val fields = controller.loadEditorFields()
+        val app = getApplication<Application>()
+        val fields = Locks.applyToEditor(app, controller.loadEditorFields())
         _state.update {
             it.copy(
+                lockTzOn = Locks.tzOn(app),
+                lockTz = Locks.tzValue(app),
+                lockLocOn = Locks.locOn(app),
+                lockLoc = Locks.locValue(app),
+                lockedKeys = Locks.lockedKeys(app),
+                dataGuard = Locks.guard(app),
                 darkTheme = controller.isDarkTheme(),
                 languageMode = controller.languageMode(),
                 masterOn = controller.isMasterOn(),
@@ -170,6 +191,80 @@ class MirageViewModel(application: Application) : AndroidViewModel(application) 
         if (controller.viewingPhone != null || controller.editingApp != null || _state.value.fields.isNotEmpty()) {
             saveQuiet()
         }
+    }
+
+    // ------------------------------------------------------------------ Settings locks (todo 27e)
+
+    fun setTimeLock(on: Boolean, tz: String) {
+        val app = getApplication<Application>()
+        if (on && !SysTime.valid(tz.trim())) { showSnackbar(T("请先选择时区", "Pick a time zone first")); return }
+        Locks.setTz(app, on, tz)
+        applyLocks(T("时间已锁定：$tz", "Time locked: $tz"), T("时间锁已关闭", "Time lock off"), on)
+    }
+
+    fun setLanguageLock(on: Boolean, tag: String) {
+        val app = getApplication<Application>()
+        if (on && !Locks.validTag(tag.trim())) { showSnackbar(T("请先选择语言", "Pick a language first")); return }
+        Locks.setLocale(app, on, tag)
+        applyLocks(T("语言已锁定：$tag", "Language locked: $tag"), T("语言锁已关闭", "Language lock off"), on)
+    }
+
+    private fun applyLocks(onMsg: String, offMsg: String, on: Boolean) {
+        val app = getApplication<Application>()
+        refreshAllSnapshot()
+        viewModelScope.launch(Dispatchers.IO) {
+            controller.publishSaved()
+            val profileTz = if (controller.isSystemWide() && controller.isMasterOn()) controller.savedDefaultFields()["timezone"] else null
+            val lockTz = Locks.tz(app)
+            val tzErr = try { SysTime.sync(app, lockTz != null || profileTz != null, lockTz ?: profileTz) } catch (t: Throwable) { t.toString() }
+            val locErr = try { SysLocale.sync(app, Locks.locale(app)) } catch (t: Throwable) { t.toString() }
+            val err = listOfNotNull(tzErr?.let { "time: $it" }, locErr?.let { "language: $it" }).joinToString(", ")
+            withContext(Dispatchers.Main) {
+                showSnackbar(if (err.isEmpty()) (if (on) onMsg else offMsg) else T("未完全生效（$err）", "Not fully applied ($err)"))
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ data guard (todo 27f)
+
+    private var guardJob: Job? = null
+
+    /**
+     * After a carrier/tower change in system-wide mode: give mobile data 45 s. If the cellular network is up
+     * but Android's internet check fails, keep fake towers for apps only and let the data plumbing read the
+     * real network. Cleared again on the next carrier change so the full phone-wide fake is retried.
+     */
+    private fun startDataGuard() {
+        val app = getApplication<Application>()
+        if (Locks.guard(app)) { Locks.setGuard(app, false); controller.publishSaved() }
+        guardJob?.cancel()
+        guardJob = viewModelScope.launch(Dispatchers.IO) {
+            delay(45_000L)
+            if (!cellularUnvalidated()) return@launch
+            Locks.setGuard(app, true)
+            controller.publishSaved()
+            withContext(Dispatchers.Main) {
+                _state.update { it.copy(dataGuard = true) }
+                showSnackbar(T("移动数据被假基站阻断：数据通道已改用真实网络，应用仍看到假基站",
+                    "Mobile data failed with the fake towers: data now uses the real network, apps still see the fakes"))
+            }
+        }
+    }
+
+    private fun cellularUnvalidated(): Boolean = try {
+        val cm = getApplication<Application>().getSystemService(android.net.ConnectivityManager::class.java)
+        var cell = false
+        var validated = false
+        @Suppress("DEPRECATION")
+        for (n in cm.allNetworks) {
+            val c = cm.getNetworkCapabilities(n) ?: continue
+            if (c.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)) validated = true
+            if (c.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR) &&
+                c.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)) cell = true
+        }
+        cell && !validated
+    } catch (_: Throwable) {
+        false
     }
 
     // ------------------------------------------------------------------ snackbar
@@ -315,7 +410,7 @@ class MirageViewModel(application: Application) : AndroidViewModel(application) 
         controller.viewingPhone = null
         controller.setMasterOn(true)
         controller.setSystemWide(true)
-        _state.update { it.copy(fields = nextFields, masterOn = true, systemWide = true) }
+        _state.update { it.copy(fields = Locks.applyToEditor(getApplication(), nextFields), masterOn = true, systemWide = true) }
         controller.saveAll(nextFields)
         controller.storePhone(controller.phoneRoot(), n, fresh = true)
         commitSaveAndShow(T("已创建并启用 $n", "Created $n, now live"))
@@ -467,7 +562,7 @@ class MirageViewModel(application: Application) : AndroidViewModel(application) 
             next["gps_lat"]?.value.orEmpty(),
             next["gps_lon"]?.value.orEmpty()
         )
-        _state.update { it.copy(fields = next, gpsError = !gpsOk) }
+        _state.update { it.copy(fields = Locks.applyToEditor(getApplication(), next), gpsError = !gpsOk) }
     }
 
     fun toggleGroup(group: String) {
@@ -477,19 +572,19 @@ class MirageViewModel(application: Application) : AndroidViewModel(application) 
 
     fun generateField(key: String) {
         val next = controller.generateField(key, _state.value.fields) ?: return
-        _state.update { it.copy(fields = next) }
+        _state.update { it.copy(fields = Locks.applyToEditor(getApplication(), next)) }
     }
 
     fun generateCells(slot: Int) {
         val next = controller.fillCells(_state.value.fields, slot)
-        _state.update { it.copy(fields = next) }
+        _state.update { it.copy(fields = Locks.applyToEditor(getApplication(), next)) }
         val op = next[if (slot == 2) "sim2_operator_name" else "sim_operator_name"]?.value?.trim().orEmpty()
         showSnackbar(T("已生成基站：${op.ifEmpty { "SIM $slot" }}", "Towers ready: ${op.ifEmpty { "SIM $slot" }}"))
     }
 
     fun applyModel(preset: ModelPreset) {
         val next = controller.applyModel(_state.value.fields, preset)
-        _state.update { it.copy(fields = next) }
+        _state.update { it.copy(fields = Locks.applyToEditor(getApplication(), next)) }
         showSnackbar(T("已选择 ${preset.name}", "${preset.name} ready · saved"))
         saveQuiet()
     }
@@ -500,14 +595,14 @@ class MirageViewModel(application: Application) : AndroidViewModel(application) 
             1 -> controller.fillMobile(_state.value.fields, country, op)
             else -> controller.fillSim(_state.value.fields, 2, country, op)
         }
-        _state.update { it.copy(fields = next, gpsError = false) }
+        _state.update { it.copy(fields = Locks.applyToEditor(getApplication(), next), gpsError = false) }
         saveQuiet()
         showSnackbar(T("已设为 ${country.name} · ${op.second}", "${country.name} · ${op.second} applied"))
     }
 
     fun applyLocale(tag: String) {
         val (next, c) = controller.applyLocale(_state.value.fields, tag)
-        _state.update { it.copy(fields = next) }
+        _state.update { it.copy(fields = Locks.applyToEditor(getApplication(), next)) }
         saveQuiet()
         if (c != null) {
             showSnackbar(
@@ -520,7 +615,7 @@ class MirageViewModel(application: Application) : AndroidViewModel(application) 
         val next = LinkedHashMap(_state.value.fields)
         next["gps_lat"] = FieldState(true, controller.fmtCoord(lat))
         next["gps_lon"] = FieldState(true, controller.fmtCoord(lon))
-        _state.update { it.copy(fields = next, gpsError = false) }
+        _state.update { it.copy(fields = Locks.applyToEditor(getApplication(), next), gpsError = false) }
         saveQuiet()
         showSnackbar(
             T(
@@ -536,14 +631,14 @@ class MirageViewModel(application: Application) : AndroidViewModel(application) 
             showSnackbar(T("机型库为空，无法随机机型", "Model library is empty; can't randomize"))
             return
         }
-        _state.update { it.copy(fields = next, gpsError = false) }
+        _state.update { it.copy(fields = Locks.applyToEditor(getApplication(), next), gpsError = false) }
         commitSaveAndShow(T("已随机全部并保存", "Randomized and saved"))
     }
 
     fun allFieldsOff() {
         val next = LinkedHashMap<String, FieldState>()
         for ((k, st) in _state.value.fields) next[k] = st.copy(on = false)
-        _state.update { it.copy(fields = next) }
+        _state.update { it.copy(fields = Locks.applyToEditor(getApplication(), next)) }
         saveQuiet()
         showSnackbar(T("已全部关闭", "All off"))
     }
@@ -584,8 +679,11 @@ class MirageViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun handleSaveSideEffects(out: MirageController.SaveOutcome) {
         if (!out.isPhoneEdit) return
-        val tzOn = out.systemWide && out.masterOn
-        val tz = out.defaultFieldMap["timezone"]
+        val app = getApplication<Application>()
+        val lockTz = Locks.tz(app)
+        val tzOn = lockTz != null || (out.systemWide && out.masterOn)
+        val tz = lockTz ?: out.defaultFieldMap["timezone"]
+        if (out.carrierChanged && out.systemWide && out.masterOn) startDataGuard()
         viewModelScope.launch(Dispatchers.IO) {
             val tzErr = try {
                 SysTime.sync(getApplication(), tzOn, tz)

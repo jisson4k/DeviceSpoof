@@ -4,6 +4,7 @@ import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -108,9 +109,12 @@ fun SettingsScreen(
     onDismissImportResult: () -> Unit,
     onToggleTheme: () -> Unit,
     onSetLanguage: (String) -> Unit,
-    onOpenHelp: () -> Unit
+    onOpenHelp: () -> Unit,
+    onSetTimeLock: (Boolean, String) -> Unit = { _, _ -> },
+    onSetLanguageLock: (Boolean, String) -> Unit = { _, _ -> }
 ) {
     val sem = MirageThemeTokens.colors
+    var lockPicker by remember { mutableStateOf<String?>(null) } // "tz" | "loc"
     val context = androidx.compose.ui.platform.LocalContext.current
 
     DisposableEffect(Unit) {
@@ -366,6 +370,52 @@ fun SettingsScreen(
                                 if (live) 1 else 0,
                                 state.appLabels[pk] ?: controller.appLabel(pk),
                                 T("$n 项", "$n fields") + " · " + (if (live) T("已生效 ", "live ") + controller.formatAgo(b!!.optLong("rx")) else T("等待应用启动", "waiting to start"))
+                            )
+                        }
+                    }
+                }
+
+                // 27e: Phone locks — Language and Time fixed for the whole phone, over every profile
+                item(key = "locks_card") {
+                    MirageCard(padding = 16.dp) {
+                        Text(T("手机锁定", "Phone locks"), style = MaterialTheme.typography.titleSmall)
+                        Spacer(Modifier.height(8.dp))
+                        listOf(
+                            Triple("loc", T("语言", "Language"), state.lockLocOn to state.lockLoc),
+                            Triple("tz", T("时间", "Time"), state.lockTzOn to state.lockTz)
+                        ).forEach { (kind, label, st) ->
+                            val (on, value) = st
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { lockPicker = kind }
+                                    .padding(vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(label, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold))
+                                    Text(
+                                        text = value.ifEmpty { T("点按选择", "Tap to pick") },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                MirageSwitch(
+                                    checked = on,
+                                    onCheckedChange = { c ->
+                                        if (c && value.isEmpty()) lockPicker = kind
+                                        else if (kind == "tz") onSetTimeLock(c, value) else onSetLanguageLock(c, value)
+                                    },
+                                    description = label
+                                )
+                            }
+                        }
+                        if (state.dataGuard) {
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                T("数据保护已开：移动数据走真实网络", "Data guard on: mobile data uses the real network"),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = sem.warn
                             )
                         }
                     }
@@ -713,6 +763,36 @@ fun SettingsScreen(
             text = { Text(msg) },
             confirmButton = { TextButton(onClick = onDismissImportResult) { Text("OK") } }
         )
+    }
+
+    // 27e lock pickers: one row per country (its language or its time zone)
+    lockPicker?.let { kind ->
+        MirageBottomSheet(
+            title = if (kind == "tz") T("锁定时间", "Lock time") else T("锁定语言", "Lock language"),
+            onDismiss = { lockPicker = null }
+        ) {
+            val rows = remember(kind) {
+                com.devicespoof.module.Presets.countries
+                    .map { c -> c.label to (if (kind == "tz") c.timezone else c.locale) }
+                    .filter { it.second.isNotEmpty() }
+                    .distinctBy { it.second }
+                    .sortedBy { it.first }
+            }
+            androidx.compose.foundation.lazy.LazyColumn(modifier = Modifier.heightIn(max = 520.dp)) {
+                items(rows.size) { i ->
+                    val (lbl, v) = rows[i]
+                    val cur = if (kind == "tz") state.lockTz else state.lockLoc
+                    SheetActionRow(
+                        icon = if (cur == v) Icons.Rounded.CheckCircle else Icons.Rounded.Language,
+                        label = "$lbl · $v",
+                        onClick = {
+                            lockPicker = null
+                            if (kind == "tz") onSetTimeLock(true, v) else onSetLanguageLock(true, v)
+                        }
+                    )
+                }
+            }
+        }
     }
 
     // Language sheet

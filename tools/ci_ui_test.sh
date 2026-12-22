@@ -74,7 +74,7 @@ echo "OK profile page"
 adb shell input keyevent KEYCODE_BACK; sleep 2; alive; dump; need 'Profiles · '; need '1 app'
 tapdesc 'Settings'; sleep 3; alive; dump; need 'Live status'; need 'LSPosed'; need 'SYSTEM'; need 'System-wide'
 cp ui.xml ui_set.xml; for i in 1 2 3 4 5 6 7 8; do swipeup; dump; cat ui.xml >> ui_set.xml; done; alive
-for t in 'Live monitor' 'Export' 'Import'; do grep -q "$t" ui_set.xml || { echo "FAIL: '$t' not in settings"; exit 1; }; done; echo "OK settings"
+for t in 'Phone locks' 'Live monitor' 'Export' 'Import'; do grep -q "$t" ui_set.xml || { echo "FAIL: '$t' not in settings"; exit 1; }; done; echo "OK settings"
 adb shell input keyevent KEYCODE_BACK; sleep 2; alive; dump; need 'Profiles · '
 tapdesc 'Default'; alive; dump
 if grep -q 'Use default' ui.xml; then echo 'FAIL: per-app editor showing on profile page'; exit 1; fi
