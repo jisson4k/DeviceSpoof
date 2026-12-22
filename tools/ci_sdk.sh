@@ -17,5 +17,10 @@ if [ -z "$SDKM" ]; then
 fi
 echo "sdkmanager: $SDKM"
 
-yes | "$SDKM" --install "platforms;android-37.0" "build-tools;37.0.0" > /dev/null
+if ! "$SDKM" --list_installed | grep -q "platforms;android-37.0"; then
+  # `yes` gets SIGPIPE when the licence prompt ends; ignore that one status.
+  yes | "$SDKM" --licenses > /dev/null 2>&1 || true
+  "$SDKM" --install "platforms;android-37.0" "build-tools;37.0.0"
+fi
+
 "$SDKM" --list_installed | grep -E "platforms;android-37|build-tools;37.0.0"
