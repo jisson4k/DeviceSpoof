@@ -20,6 +20,11 @@ import java.util.concurrent.atomic.AtomicBoolean
  *     导出的 ConfigProvider 作为兜底。
  *
  * 所有日志打到 LSPosed 日志，标签 "DeviceSpoof"，方便排查。
+ *
+ * 1.5.0（5.5.0）起，除 Build 静态字段和 Keystore 别名键以外，被 Hook 的进程都通过
+ * [LiveSource] 读取实时配置：保存后新建的 Hook 组与动态取值（SIM、运营商、基站、GPS、语言、
+ * 时区、MAC、Android ID 派生值、getprop）立即生效，不必重启进程；Build.* 静态字段与
+ * 沙箱数据切换仍需重启目标应用。
  */
 class ModuleMain : XposedModule() {
 
@@ -27,6 +32,8 @@ class ModuleMain : XposedModule() {
         private const val TAG = "Mirage"
         private const val PHONE_PKG = "com.android.phone"
         private val fallbackInstalled = AtomicBoolean(false)
+        /** Packages this process has already hooked, so a hot reload never installs a second set. */
+        private val installedFor = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     }
 
     override fun onModuleLoaded(param: XposedModuleInterface.ModuleLoadedParam) {
@@ -49,54 +56,102 @@ class ModuleMain : XposedModule() {
             eng.installSystemServer()
             Status.store(Status.beatJson("android", "system", eng.stats, eng.errors, 0))
             log(Log.INFO, TAG, "system_server: live system-wide hooks installed")
-            installLaunchRouter(param.classLoader)
         } catch (t: Throwable) {
             log(Log.ERROR, TAG, "onSystemServerStarting error", t)
         }
     }
 
     /**
-     * Profiles never mix: a launcher tap on an app whose live profile is not Main goes through Mirage's
-     * trampoline, which brings Main's data back before the app starts. Profile shortcuts and Mirage's own
-     * launches carry EXTRA_VIA and pass. Hooked at ActivityStarter.execute(), before the target resolves.
+     * Hot reload (6.0.0, item B.3): a Save in the Mirage app hot-reloads every stale target.
+     * The hookers read the config live ([LiveSource]), so the old handles remain correct: Mirage
+     * supports the reload and keeps them instead of the default "unhook everything" behaviour.
      */
-    private fun installLaunchRouter(cl: ClassLoader) {
-        try {
-            val starter = Class.forName("com.android.server.wm.ActivityStarter", false, cl)
-            val exec = starter.getDeclaredMethod("execute")
-            val reqF = starter.getDeclaredField("mRequest").apply { isAccessible = true }
-            hook(exec).intercept(object : XposedInterface.Hooker {
-                override fun intercept(chain: XposedInterface.Chain): Any? {
-                    try {
-                        val req = reqF.get(chain.thisObject) ?: return chain.proceed()
-                        val rc = req.javaClass
-                        val intF = rc.getDeclaredField("intent").apply { isAccessible = true }
-                        val intent = intF.get(req) as? android.content.Intent ?: return chain.proceed()
-                        val pkg = intent.component?.packageName ?: return chain.proceed()
-                        val tap = intent.action == android.content.Intent.ACTION_MAIN && intent.hasCategory(android.content.Intent.CATEGORY_LAUNCHER)
-                        if (!tap || pkg == SpoofSchema.MODULE_PKG) return chain.proceed()
-                        val via = try { intent.getBooleanExtra(Profiles.EXTRA_VIA, false) } catch (_: Throwable) { false }
-                        val own = readAppOverride(pkg)
-                        val active = own?.let { try { JSONObject(it).optJSONObject("fields")?.optString("_profile", "") } catch (_: Throwable) { null } }
-                        val to = Profiles.routeFor(active, via, tap) ?: return chain.proceed()
-                        val ni = android.content.Intent(intent).setComponent(android.content.ComponentName(SpoofSchema.MODULE_PKG, ProfileLaunchActivity::class.java.name))
-                            .setAction(android.content.Intent.ACTION_VIEW).putExtra(Profiles.EXTRA_PKG, pkg).putExtra(Profiles.EXTRA_ID, to)
-                        ni.categories?.toList()?.forEach { ni.removeCategory(it) }
-                        intF.set(req, ni)
-                        for (n in listOf("activityInfo", "resolveInfo", "resolvedType")) try { rc.getDeclaredField(n).apply { isAccessible = true }.set(req, null) } catch (_: Throwable) {}
-                    } catch (t: Throwable) {
-                        log(Log.WARN, TAG, "launch router: $t")
-                    }
-                    return chain.proceed()
-                }
-            })
-            log(Log.INFO, TAG, "launch router installed")
-        } catch (t: Throwable) {
-            log(Log.WARN, TAG, "launch router not installed: $t")
+    override fun onHotReloading(param: XposedModuleInterface.HotReloadingParam): Boolean {
+        log(Log.INFO, TAG, "hot reload: releasing config caches")
+        liveCheckedAt = 0L
+        liveBlob = null
+        return true
+    }
+
+    override fun onHotReloaded(param: XposedModuleInterface.HotReloadedParam) {
+        val kept = try { param.oldHookHandles.size } catch (_: Throwable) { 0 }
+        liveCheckedAt = 0L
+        liveBlob = null
+        log(Log.INFO, TAG, "hot reloaded: $kept live hooks kept")
+    }
+
+    // ------------------------------------------------------------------ live config (every hooked process)
+
+    /**
+     * A field source that follows the config: re-reads the LSPosed remote prefs when they change
+     * (listener) and at most every [window] ms as a fallback. [fetch] returns a change key and the
+     * field map for that key, so a Save reaches the running hooks without restarting the process.
+     */
+    private class LiveSource(
+        private val window: Long,
+        private val fetch: () -> Pair<String, Map<String, String>>
+    ) : () -> Map<String, String> {
+        @Volatile private var at = 0L
+        @Volatile private var key: String? = null
+        @Volatile private var value: Map<String, String> = emptyMap()
+
+        fun invalidate() {
+            at = 0L
+        }
+
+        override fun invoke(): Map<String, String> {
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (now - at < window) return value
+            at = now
+            val pair = try {
+                fetch()
+            } catch (_: Throwable) {
+                return value
+            }
+            val k = pair.first
+            if (k != key) {
+                key = k
+                value = pair.second
+            }
+            return value
         }
     }
 
-    // ------------------------------------------------------------------ live config (system processes)
+    /**
+     * Live fields for one process. [requireSystemWide] = the phone-wide profile must be on (the
+     * system_server / phone-process hooks answer for every app, so they serve nothing when it is off).
+     * [enforceTargets] = the default profile's target list decides (an app's own blob does not).
+     */
+    private fun liveSourceFor(pkg: String, enforceTargets: Boolean, requireSystemWide: Boolean): LiveSource {
+        lateinit var src: LiveSource
+        src = LiveSource(3000L) {
+            val sp = try { getRemotePreferences(SpoofSchema.PREFS) } catch (_: Throwable) { null }
+            val blob = try { sp?.getString(SpoofSchema.BLOB_KEY, null) } catch (_: Throwable) { null }
+            val apps = try { sp?.getString(SpoofSchema.APP_BLOBS_KEY, "") ?: "" } catch (_: Throwable) { "" }
+            val locks = try { sp?.getString(SpoofSchema.LOCKS_KEY, "") ?: "" } catch (_: Throwable) { "" }
+            val key = blob.orEmpty() + "\u0000" + apps + "\u0000" + locks
+            if (requireSystemWide && (blob == null || !isSystemWide(blob))) return@LiveSource key to emptyMap()
+            val own = if (apps.isBlank()) null else try {
+                JSONObject(apps).optString(pkg, "").ifBlank { null }
+            } catch (_: Throwable) {
+                null
+            }
+            val use = own ?: blob
+            val fields = if (use.isNullOrBlank()) emptyMap()
+            else try {
+                parseFields(pkg, use, enforceTargets && own == null) ?: emptyMap()
+            } catch (_: Throwable) {
+                emptyMap()
+            }
+            key to fields
+        }
+        try {
+            getRemotePreferences(SpoofSchema.PREFS)
+                ?.registerOnSharedPreferenceChangeListener { _, _ -> src.invalidate() }
+        } catch (_: Throwable) {
+        }
+        return src
+    }
 
     @Volatile private var liveBlob: String? = null
     @Volatile private var liveFields: Map<String, String> = emptyMap()
@@ -104,8 +159,8 @@ class ModuleMain : XposedModule() {
     private var liveListener: android.content.SharedPreferences.OnSharedPreferenceChangeListener? = null
 
     /**
-     * Fields of the default profile while system-wide is on, else empty. Re-reads LSPosed remote prefs
-     * when they change (listener) and at most every 1.5 s as a fallback, so a Save lands live.
+     * System-wide fields for the phone process and system_server. Empty while system-wide is off;
+     * re-read when the remote prefs change and at most every 1.5 s as a fallback.
      */
     private fun liveSystemFields(): () -> Map<String, String> {
         try {
@@ -140,6 +195,12 @@ class ModuleMain : XposedModule() {
         try {
             // Never the framework itself (handled in onSystemServerStarting) or this app
             if (pkg == "android" || pkg == SpoofSchema.MODULE_PKG) return
+            // A hot reload can run the module entry again in the same process: keep one set of hooks.
+            if (!installedFor.add(pkg)) {
+                liveCheckedAt = 0L
+                log(Log.INFO, TAG, "already hooked $pkg, config reloaded")
+                return
+            }
 
             // Phone process: always hooked, reading the config live (IMEI, SIMs, towers, EID switch on Save)
             if (pkg == PHONE_PKG) {
@@ -153,10 +214,13 @@ class ModuleMain : XposedModule() {
             // System-wide mode: the default profile applies to every scoped process, no target list.
             val defaultBlob = readConfig(pkg)
             if (defaultBlob != null && isSystemWide(defaultBlob)) {
-                val fields = parseFields(pkg, (readAppOverride(pkg) ?: defaultBlob), enforceTargets = false)
-                    ?: parseFields(pkg, defaultBlob, enforceTargets = false)
-                if (fields == null) return
-                val eng = HookEngine(this, fields, param.classLoader, systemWide = true)
+                val src = liveSourceFor(pkg, enforceTargets = false, requireSystemWide = true)
+                val fields = src()
+                if (fields.isEmpty()) {
+                    log(Log.WARN, TAG, "system-wide: no fields yet for $pkg")
+                    return
+                }
+                val eng = HookEngine(this, src, param.classLoader, systemWide = true)
                 if (pkg !in setOf("com.android.systemui", "com.android.settings")) eng.monitorPkg = pkg
                 eng.install()
                 Status.sendWhenReady(Status.beatJson(pkg, if (readAppOverride(pkg) != null) "own" else "system-wide", eng.stats, eng.errors, fields.size))
@@ -179,12 +243,15 @@ class ModuleMain : XposedModule() {
                     return
                 }
             }
-            val fields = parseFields(pkg, blob, enforceTargets = override == null)
-            if (fields == null) {
+            // Live source: a Save reaches the running process (SIM, carrier, towers, GPS, locale,
+            // time zone, MACs, IDs, getprop). Build.* statics and Keystore aliases still need a restart.
+            val src = liveSourceFor(pkg, enforceTargets = override == null, requireSystemWide = false)
+            val fields = src()
+            if (fields.isEmpty()) {
                 log(Log.INFO, TAG, "skip $pkg (no enabled fields or not in targets)")
                 return
             }
-            val eng = HookEngine(this, fields, param.classLoader)
+            val eng = HookEngine(this, src, param.classLoader)
             eng.monitorPkg = pkg
             eng.install()
             Status.sendWhenReady(Status.beatJson(pkg, if (override != null) "own" else "default", eng.stats, eng.errors, fields.size))

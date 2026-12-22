@@ -101,15 +101,28 @@ class HookEngine(
         }
     }
 
+    /**
+     * Field lookup cache (6.0.0, item C): the same class + name is resolved once per process. A miss is
+     * remembered too, so a repeated lookup on a hot path never walks the class chain again.
+     */
+    private val fieldCache = java.util.concurrent.ConcurrentHashMap<String, java.lang.reflect.Field>()
+    private val fieldMiss = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
+
     private fun findField(cls: Class<*>, name: String): java.lang.reflect.Field? {
+        val key = cls.name + '#' + name
+        fieldCache[key]?.let { return it }
+        if (key in fieldMiss) return null
         var c: Class<*>? = cls
         while (c != null && c != Any::class.java) {
             try {
-                return c.getDeclaredField(name).apply { isAccessible = true }
+                val f = c.getDeclaredField(name).apply { isAccessible = true }
+                fieldCache[key] = f
+                return f
             } catch (_: NoSuchFieldException) {
             }
             c = c.superclass
         }
+        fieldMiss.add(key)
         return null
     }
 
@@ -161,40 +174,71 @@ class HookEngine(
         try { block() } catch (t: Throwable) { mark(false, t.toString()) }
     }
 
+    /**
+     * Which field keys make a group worth installing (6.0.0, item C). A group with no value set is
+     * skipped completely: no class lookups, no hook calls, no failed-hook noise in the status board.
+     */
+    private val groupKeys = mapOf(
+        "build" to listOf(
+            "brand", "manufacturer", "model", "device", "product", "board", "hardware",
+            "display", "build_id", "bootloader", "fingerprint", "serial", "device_name", "user_agent"
+        ),
+        "hw" to listOf("soc_manufacturer", "soc_model", "gpu", "screen", "density", "ram_gb", "cpu_cores"),
+        "ids" to listOf("android_id", "imei", "imei2", "meid", "eid", "serial"),
+        "sim" to listOf(
+            "sim_operator", "sim_operator_name", "sim_country", "subscriber_id", "sim_serial",
+            "phone_number", "sim2_operator", "sim2_operator_name", "sim2_country",
+            "subscriber_id2", "sim_serial2", "phone_number2", "eid"
+        ),
+        "towers" to listOf(
+            "cell_tac", "cell_ci", "cell_pci", "cell_earfcn", "cell2_tac", "cell2_ci", "cell2_pci", "cell2_earfcn"
+        ),
+        "net" to listOf("wifi_mac", "wifi_bssid", "wifi_ssid", "bt_mac"),
+        "location" to listOf("gps_lat", "gps_lon", "timezone", "locale")
+    )
+
+    /** True when at least one field of the group is set (cheap: one map read per key, no allocation). */
+    private fun wanted(group: String): Boolean {
+        val keys = groupKeys[group] ?: return true
+        val f = fields
+        for (k in keys) if (f[k] != null) return true
+        return false
+    }
+
     /** Hooks for an ordinary app process (and, in system-wide mode, Settings / System UI / dialer). */
     fun install() {
-        inGroup("build") {
+        if (wanted("build")) inGroup("build") {
             hookBuildFields()
             hookSystemProperties()
             hookSerial()
             hookDeviceName()
             hookUserAgent()
         }
-        inGroup("ids") {
+        if (wanted("ids")) inGroup("ids") {
             hookAndroidId()
             hookEid()
         }
-        inGroup("sim") {
+        if (wanted("sim")) inGroup("sim") {
             hookTelephony()
             hookCarrierExtras()
             hookCarrierBroadcast()
         }
         // In system-wide mode every tower already leaves the phone process rewritten per SIM
-        if (!systemWide) inGroup("towers") { hookCells() }
-        inGroup("net") {
+        if (!systemWide && wanted("towers")) inGroup("towers") { hookCells() }
+        if (wanted("net")) inGroup("net") {
             hookWifi()
             hookNetworkInterfaces()
             hookBluetooth()
         }
-        inGroup("location") {
+        if (wanted("location")) inGroup("location") {
             hookLocation()
             hookTimeZone()
             hookLocale()
         }
-        inGroup("hw") { hookHardware() }
+        if (wanted("hw")) inGroup("hw") { hookHardware() }
         if (fields["_profile"] != null) inGroup("ids") { hookKeystore() }
         fields["_profile"]?.takeIf { it != "p0" }?.let { inGroup("ids") { hookProfileIsolation() } }
-        inGroup("ids") { hookAdAndDrmIds() }
+        if (fields["android_id"] != null) inGroup("ids") { hookAdAndDrmIds() }
     }
 
     /**
@@ -202,20 +246,27 @@ class HookEngine(
      * (MediaDrm "deviceUniqueId") follow the fake Android ID, so each profile has its own.
      */
     private fun hookAdAndDrmIds() {
-        val aid = fields["android_id"] ?: return
-        val gaid = java.util.UUID.nameUUIDFromBytes(("gaid:" + aid).toByteArray()).toString()
+        if (fields["android_id"] == null) return
+        // Both IDs are derived from the fake Android ID on every call, so a saved profile change is
+        // served at once (a captured value would keep the previous identity for the whole process).
+        fun gaidNow(): String? = fields["android_id"]?.let { java.util.UUID.nameUUIDFromBytes(("gaid:" + it).toByteArray()).toString() }
+        val gaidHooker = object : XposedInterface.Hooker {
+            override fun intercept(chain: XposedInterface.Chain): Any? = gaidNow() ?: chain.proceed()
+        }
         for (cn in listOf("com.google.android.gms.ads.identifier.AdvertisingIdClient\$Info", "com.google.android.ads.identifier.AdvertisingIdClient\$Info")) {
             try {
                 val c = Class.forName(cn, false, classLoader)
-                hookAllByName(c, "getId", fixedHooker(gaid))
+                hookAllByName(c, "getId", gaidHooker)
             } catch (_: Throwable) {
             }
         }
         try {
-            val drmId = java.security.MessageDigest.getInstance("SHA-256").digest(("drm:" + aid).toByteArray())
             hookOne(android.media.MediaDrm::class.java.getDeclaredMethod("getPropertyByteArray", String::class.java), object : XposedInterface.Hooker {
-                override fun intercept(chain: XposedInterface.Chain): Any? =
-                    if (chain.getArg(0) as? String == "deviceUniqueId") drmId.clone() else chain.proceed()
+                override fun intercept(chain: XposedInterface.Chain): Any? {
+                    if (chain.getArg(0) as? String != "deviceUniqueId") return chain.proceed()
+                    val aid = fields["android_id"] ?: return chain.proceed()
+                    return java.security.MessageDigest.getInstance("SHA-256").digest(("drm:" + aid).toByteArray())
+                }
             })
         } catch (t: Throwable) {
             warn("MediaDrm hook", t)
@@ -330,10 +381,19 @@ class HookEngine(
 
     /** Set by the app process (not system processes): every fake an app is served goes to the live monitor. */
     var monitorPkg: String? = null
-    private val fakeValues: Map<String, String> by lazy {
+    @Volatile private var fakeCache: Map<String, String>? = null
+    @Volatile private var fakeFrom: Map<String, String>? = null
+
+    /** fake value -> field key for the monitor, rebuilt when the config changes (never a stale map). */
+    private fun fakeValues(): Map<String, String> {
+        val f = fields
+        val cached = fakeCache
+        if (cached != null && fakeFrom === f) return cached
         val m = HashMap<String, String>()
-        for ((k, v) in fields) if (!k.startsWith("_") && v.length >= 2) m[v] = k
-        m
+        for ((k, v) in f) if (!k.startsWith("_") && v.length >= 2) m[v] = k
+        fakeFrom = f
+        fakeCache = m
+        return m
     }
 
     /** Real values seen before faking (real -> field): an app served one of these is a leak in the monitor. */
@@ -347,7 +407,7 @@ class HookEngine(
                 val r = inner.intercept(chain)
                 try {
                     val s = when (r) { is String -> r; is Number -> r.toString(); is CharSequence -> r.toString(); else -> null }
-                    val key = if (s != null) fakeValues[s] else null
+                    val key = if (s != null) fakeValues()[s] else null
                     if (key != null) Monitor.record(pkg, where, key, s!!)
                     else if (s != null) realValues[s]?.let { Monitor.record(pkg, where, "!$it", s) }
                 } catch (_: Throwable) {
@@ -357,9 +417,13 @@ class HookEngine(
         }
     }
 
+    /** Stable hook id ({group}|class#method/params). Hot reload replaces a handle by its id. */
+    private fun idOf(exec: Executable): String =
+        "$group|" + (exec.declaringClass?.name ?: "?") + '#' + exec.name + '/' + exec.parameterCount
+
     private fun hookOne(exec: Executable, hooker: XposedInterface.Hooker) {
         try {
-            api.hook(exec).intercept(watched(exec, hooker))
+            api.hook(exec).setId(idOf(exec)).intercept(watched(exec, hooker))
             mark(true)
         } catch (t: Throwable) {
             mark(false, "${exec.declaringClass?.simpleName}.${exec.name}")
@@ -443,8 +507,25 @@ class HookEngine(
 
     // ------------------------------------------------------------------ SystemProperties
 
+    @Volatile private var propsCache: Map<String, String>? = null
+    @Volatile private var propsFrom: Map<String, String>? = null
+
+    /**
+     * Props of the current field map. Rebuilt when the live config changes (a Save gives a new map),
+     * so a value edited in the app reaches getprop without restarting the process.
+     */
+    private fun propsMap(): Map<String, String> {
+        val f = fields
+        val cached = propsCache
+        if (cached != null && propsFrom === f) return cached
+        val m = buildSystemProps()
+        propsFrom = f
+        propsCache = m
+        return m
+    }
+
     /** 很多应用/原生库通过 SystemProperties（getprop）读取设备信息，这里一并伪装 */
-    private fun hookSystemProperties() {
+    private fun buildSystemProps(): HashMap<String, String> {
         val props = HashMap<String, String>()
         fields["brand"]?.let {
             props["ro.product.brand"] = it
@@ -523,6 +604,11 @@ class HookEngine(
         props["ro.boot.vbmeta.device_state"] = "locked"
         fields["fingerprint"]?.let { props["ro.bootimage.build.fingerprint"] = it }
 
+        return props
+    }
+
+    /** SystemProperties.get(...) reads the live prop map (see [propsMap]). */
+    private fun hookSystemProperties() {
         val cls = try {
             Class.forName("android.os.SystemProperties", false, classLoader)
         } catch (t: Throwable) {
@@ -531,7 +617,7 @@ class HookEngine(
         val hooker = object : XposedInterface.Hooker {
             override fun intercept(chain: XposedInterface.Chain): Any? {
                 val key = chain.getArg(0) as? String
-                val v = if (key != null) props[key] else null
+                val v = if (key != null) propsMap()[key] else null
                 return if (v != null) v else chain.proceed()
             }
         }
@@ -543,9 +629,11 @@ class HookEngine(
     // ------------------------------------------------------------------ Build.getSerial()
 
     private fun hookSerial() {
-        val serial = fields["serial"] ?: return
+        if (fields["serial"] == null) return
         try {
-            hookOne(Build::class.java.getDeclaredMethod("getSerial"), fixedHooker(serial))
+            hookOne(Build::class.java.getDeclaredMethod("getSerial"), object : XposedInterface.Hooker {
+                override fun intercept(chain: XposedInterface.Chain): Any? = fields["serial"] ?: chain.proceed()
+            })
         } catch (t: Throwable) {
             warn("Build.getSerial", t)
         }
@@ -694,9 +782,11 @@ class HookEngine(
                 hookAllByName(SubscriptionInfo::class.java, "getCountryIso", slotHooker("sim_country") { it.lowercase() })
             }
             if (hasAnySim("sim_operator")) {
-                hookAllByName(SubscriptionInfo::class.java, "getMcc", slotHooker("sim_operator") { it.take(3).toInt() })
+                // a non-numeric operator code must never throw: slotHooker would fall back to proceed()
+                // and the app would read the real MCC/MNC
+                hookAllByName(SubscriptionInfo::class.java, "getMcc", slotHooker("sim_operator") { it.take(3).toIntOrNull() ?: 0 })
                 hookAllByName(SubscriptionInfo::class.java, "getMccString", slotHooker("sim_operator") { it.take(3) })
-                hookAllByName(SubscriptionInfo::class.java, "getMnc", slotHooker("sim_operator") { it.drop(3).toInt() })
+                hookAllByName(SubscriptionInfo::class.java, "getMnc", slotHooker("sim_operator") { it.drop(3).toIntOrNull() ?: 0 })
                 hookAllByName(SubscriptionInfo::class.java, "getMncString", slotHooker("sim_operator") { it.drop(3) })
             }
         } catch (t: Throwable) {
@@ -731,11 +821,18 @@ class HookEngine(
     // ------------------------------------------------------------------ WifiInfo
 
     private fun hookWifi() {
-        fields["wifi_mac"]?.let { hookAllByName(WifiInfo::class.java, "getMacAddress", fixedHooker(it)) }
-        fields["wifi_bssid"]?.let { hookAllByName(WifiInfo::class.java, "getBSSID", fixedHooker(it)) }
-        fields["wifi_ssid"]?.let { ssid ->
-            hookAllByName(WifiInfo::class.java, "getSSID", fixedHooker("\"$ssid\""))
-        }
+        if (fields["wifi_mac"] != null) hookAllByName(WifiInfo::class.java, "getMacAddress", object : XposedInterface.Hooker {
+            override fun intercept(chain: XposedInterface.Chain): Any? = fields["wifi_mac"] ?: chain.proceed()
+        })
+        if (fields["wifi_bssid"] != null) hookAllByName(WifiInfo::class.java, "getBSSID", object : XposedInterface.Hooker {
+            override fun intercept(chain: XposedInterface.Chain): Any? = fields["wifi_bssid"] ?: chain.proceed()
+        })
+        if (fields["wifi_ssid"] != null) hookAllByName(WifiInfo::class.java, "getSSID", object : XposedInterface.Hooker {
+            override fun intercept(chain: XposedInterface.Chain): Any? {
+                val ssid = fields["wifi_ssid"] ?: return chain.proceed()
+                return "\"$ssid\""
+            }
+        })
     }
 
     // ------------------------------------------------------------------ NetworkInterface（Wi-Fi MAC 的真实泄漏面）
@@ -783,15 +880,25 @@ class HookEngine(
     // ------------------------------------------------------------------ BluetoothAdapter
 
     private fun hookBluetooth() {
-        val mac = fields["bt_mac"] ?: return
+        if (fields["bt_mac"] == null) return
         try {
-            hookAllByName(BluetoothAdapter::class.java, "getAddress", fixedHooker(mac))
+            hookAllByName(BluetoothAdapter::class.java, "getAddress", object : XposedInterface.Hooker {
+                override fun intercept(chain: XposedInterface.Chain): Any? = fields["bt_mac"] ?: chain.proceed()
+            })
         } catch (t: Throwable) {
             warn("BluetoothAdapter.getAddress", t)
         }
     }
 
     // ------------------------------------------------------------------ GPS 位置
+
+    /** Current fake coordinates, or null when they are off / not valid. Read on every call (live Save). */
+    private fun gpsNow(): Pair<Double, Double>? {
+        val lat = fields["gps_lat"]?.trim()?.toDoubleOrNull() ?: return null
+        val lon = fields["gps_lon"]?.trim()?.toDoubleOrNull() ?: return null
+        if (lat < -90.0 || lat > 90.0 || lon < -180.0 || lon > 180.0) return null
+        return lat to lon
+    }
 
     /**
      * GPS 伪装：只对勾选并填写了合法经纬度的目标应用生效。
@@ -800,16 +907,14 @@ class HookEngine(
      * 说明：仅影响 android.location 框架 API；Google Play 服务 FusedLocationProviderClient 的定位来自 GMS 进程，不在作用域内，无法拦截。
      */
     private fun hookLocation() {
-        val lat = fields["gps_lat"]?.trim()?.toDoubleOrNull() ?: return
-        val lon = fields["gps_lon"]?.trim()?.toDoubleOrNull() ?: return
-        if (lat < -90.0 || lat > 90.0 || lon < -180.0 || lon > 180.0) return
+        if (gpsNow() == null) return
 
         try {
             val latHooker = object : XposedInterface.Hooker {
-                override fun intercept(chain: XposedInterface.Chain): Any = lat
+                override fun intercept(chain: XposedInterface.Chain): Any? = gpsNow()?.first ?: chain.proceed()
             }
             val lonHooker = object : XposedInterface.Hooker {
-                override fun intercept(chain: XposedInterface.Chain): Any = lon
+                override fun intercept(chain: XposedInterface.Chain): Any? = gpsNow()?.second ?: chain.proceed()
             }
             hookOne(Location::class.java.getDeclaredMethod("getLatitude"), latHooker)
             hookOne(Location::class.java.getDeclaredMethod("getLongitude"), lonHooker)
@@ -819,9 +924,10 @@ class HookEngine(
 
         try {
             val hooker = object : XposedInterface.Hooker {
-                override fun intercept(chain: XposedInterface.Chain): Any {
+                override fun intercept(chain: XposedInterface.Chain): Any? {
                     val provider = chain.getArg(0) as? String ?: LocationManager.GPS_PROVIDER
-                    return buildLocation(provider, lat, lon)
+                    val g = gpsNow() ?: return chain.proceed()
+                    return buildLocation(provider, g.first, g.second)
                 }
             }
             var hooked = 0
@@ -844,7 +950,8 @@ class HookEngine(
                     val provider = args.firstOrNull { it is String } as? String ?: LocationManager.GPS_PROVIDER
                     val executor = args.firstOrNull { it is Executor } as? Executor
                     val consumer = args.firstOrNull { it is Consumer<*> } as? Consumer<Location>
-                    val loc = buildLocation(provider, lat, lon)
+                    val g = gpsNow() ?: return chain.proceed()
+                    val loc = buildLocation(provider, g.first, g.second)
                     if (executor != null && consumer != null) {
                         try {
                             executor.execute { try { consumer.accept(loc) } catch (_: Throwable) {} }
@@ -887,12 +994,15 @@ class HookEngine(
 
     // ------------------------------------------------------------------ TimeZone / Locale
 
+    /** TimeZone.getDefault() answers the current zone (the object is cached per zone id). */
     private fun hookTimeZone() {
-        val tzId = fields["timezone"] ?: return
+        if (fields["timezone"] == null) return
         try {
-            val tz = TimeZone.getTimeZone(tzId)
             val hooker = object : XposedInterface.Hooker {
-                override fun intercept(chain: XposedInterface.Chain): Any = tz
+                override fun intercept(chain: XposedInterface.Chain): Any? {
+                    val id = fields["timezone"] ?: return chain.proceed()
+                    return tzCache(id)
+                }
             }
             hookAllByName(TimeZone::class.java, "getDefault", hooker)
         } catch (t: Throwable) {
@@ -900,17 +1010,44 @@ class HookEngine(
         }
     }
 
+    @Volatile private var tzId: String? = null
+    @Volatile private var tzCached: TimeZone? = null
+
+    private fun tzCache(id: String): TimeZone {
+        val c = tzCached
+        if (c != null && tzId == id) return c
+        val t = TimeZone.getTimeZone(id)
+        tzId = id
+        tzCached = t
+        return t
+    }
+
+    /** Locale.getDefault() answers the current language tag (the object is cached per tag). */
     private fun hookLocale() {
-        val tag = fields["locale"] ?: return
+        if (fields["locale"] == null) return
         try {
-            val locale = Locale.forLanguageTag(tag)
             val hooker = object : XposedInterface.Hooker {
-                override fun intercept(chain: XposedInterface.Chain): Any = locale
+                override fun intercept(chain: XposedInterface.Chain): Any? {
+                    val tag = fields["locale"] ?: return chain.proceed()
+                    return localeCache(tag)
+                }
             }
             hookAllByName(Locale::class.java, "getDefault", hooker)
         } catch (t: Throwable) {
             warn("Locale.getDefault", t)
         }
+    }
+
+    @Volatile private var localeTag: String? = null
+    @Volatile private var localeCached: Locale? = null
+
+    private fun localeCache(tag: String): Locale {
+        val c = localeCached
+        if (c != null && localeTag == tag) return c
+        val l = Locale.forLanguageTag(tag)
+        localeTag = tag
+        localeCached = l
+        return l
     }
 
     // ------------------------------------------------------------------ cell towers
@@ -1098,11 +1235,15 @@ class HookEngine(
     // ------------------------------------------------------------------ browser User-Agent
 
     private fun hookUserAgent() {
-        val explicit = fields["user_agent"]
-        val model = fields["model"]
-        if (explicit == null && model == null) return
-        val release = fields["fingerprint"]?.let { Gen.releaseOf(it) }
-        fun ua(real: String?): String = explicit ?: Gen.patchUserAgent(real ?: "", release, model)
+        if (fields["user_agent"] == null && fields["model"] == null) return
+        // read on every call: a Saved UA / model applies without restarting the app
+        fun ua(real: String?): String {
+            val explicit = fields["user_agent"]
+            if (explicit != null) return explicit
+            val model = fields["model"]
+            val release = fields["fingerprint"]?.let { Gen.releaseOf(it) }
+            return Gen.patchUserAgent(real ?: "", release, model)
+        }
         try {
             val ws = Class.forName("android.webkit.WebSettings")
             hookAllByName(ws, "getDefaultUserAgent", object : XposedInterface.Hooker {
@@ -1118,7 +1259,11 @@ class HookEngine(
                     val st = chain.proceed()
                     try {
                         val cur = st?.javaClass?.getMethod("getUserAgentString")?.invoke(st) as? String
-                        if (cur != null && !cur.contains(explicit ?: "\u0000") && (explicit != null || cur.contains("; wv)") || cur.contains("Build/"))) {
+                        val explicit = fields["user_agent"]
+                        // explicit UA always wins; otherwise only a UA that is still the device default
+                        // is rewritten (never a string the app set itself, and never twice)
+                        val wanted = explicit != null || cur?.let { it.contains("; wv)") || it.contains("Build/") } == true
+                        if (cur != null && wanted) {
                             val fake = ua(cur)
                             if (fake != cur) st.javaClass.getMethod("setUserAgentString", String::class.java).invoke(st, fake)
                         }
@@ -1136,7 +1281,7 @@ class HookEngine(
                     val res = chain.proceed()
                     if (chain.args.firstOrNull() != "http.agent") return res
                     val real = res as? String ?: return res
-                    return if (explicit != null) explicit else Gen.patchUserAgent(real.replace("(Linux; U; ", "(Linux; "), release, model)
+                    return ua(real.replace("(Linux; U; ", "(Linux; "))
                 }
             })
         } catch (t: Throwable) {
@@ -1335,10 +1480,26 @@ class HookEngine(
 
     // ================================================================== data carve-out (todo 27a/27f)
 
-    private val procNames = java.util.concurrent.ConcurrentHashMap<Int, String>()
+    private val procNames = java.util.concurrent.ConcurrentHashMap<String, String>()
 
-    private fun procName(pid: Int): String = procNames.getOrPut(pid) {
-        try { java.io.File("/proc/$pid/cmdline").readText().substringBefore('\u0000').trim() } catch (_: Throwable) { "" }
+    /**
+     * Process name of [pid], cached by pid + start time. A bare pid cache goes stale when a pid is
+     * reused: an app could then be taken for system_server and kept real values (a leak), or the
+     * other way round (mobile data would read the fake network).
+     */
+    private fun procName(pid: Int): String {
+        val key = try {
+            // field 22 of /proc/<pid>/stat is the start time; after the ')' it is index 19
+            val st = java.io.File("/proc/$pid/stat").readText().substringAfterLast(')').trim().split(' ').getOrNull(19).orEmpty()
+            "$pid:$st"
+        } catch (_: Throwable) {
+            "$pid:"
+        }
+        procNames[key]?.let { return it }
+        val n = try { java.io.File("/proc/$pid/cmdline").readText().substringBefore('\u0000').trim() } catch (_: Throwable) { "" }
+        if (procNames.size > 4096) procNames.clear()
+        procNames[key] = n
+        return n
     }
 
     /**
@@ -1492,6 +1653,10 @@ class HookEngine(
                     if (dataCaller()) return chain.proceed()
                     val restores = ArrayList<() -> Unit>()
                     val prevSlot = parcelSlot.get()
+                    // neighbours without MCC/MNC follow the last tower of THIS list, never of an
+                    // earlier parcel on the same (pooled) binder thread
+                    val prevTower = lastTowerSlot.get()
+                    lastTowerSlot.set(null)
                     try {
                         val realNum = try { ss.operatorNumeric } catch (_: Throwable) { null }
                         val slot = slotForPlmn(realNum).coerceAtLeast(0)
@@ -1528,6 +1693,7 @@ class HookEngine(
                     } finally {
                         for (r in restores) try { r() } catch (_: Throwable) {}
                         parcelSlot.set(prevSlot)
+                        lastTowerSlot.set(prevTower)
                     }
                 }
             })

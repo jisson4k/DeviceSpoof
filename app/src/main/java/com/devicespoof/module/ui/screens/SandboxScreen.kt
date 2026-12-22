@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.AlertDialog
@@ -211,6 +212,14 @@ fun SandboxScreen(
                                         )
                                     }
                                 }
+                                // 6.0.0 (G): full name, small, under the profile name
+                                Text(
+                                    text = controller.fullName(pkg, p.id),
+                                    style = MirageMonoStyle.copy(fontSize = 10.sp),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                                 Spacer(Modifier.height(4.dp))
                                 Text(
                                     text = summaryLine,
@@ -356,8 +365,34 @@ fun SandboxScreen(
             }
         }
         val brand = controller.savedDefaultFields()["brand"]
+        var showMap by remember(p.id) { mutableStateOf(false) }
+        if (showMap) {
+            // 6.0.0 (H): the same map as the phone profile, for this app profile's GPS
+            Surface(color = MirageThemeTokens.colors.canvas, modifier = Modifier.fillMaxSize()) {
+                MapPickerScreen(
+                    places = state.places,
+                    initialLat = edits["gps_lat"]?.toDoubleOrNull() ?: 0.0,
+                    initialLon = edits["gps_lon"]?.toDoubleOrNull() ?: 0.0,
+                    onConfirm = { la, lo ->
+                        edits["gps_lat"] = String.format(java.util.Locale.US, "%.6f", la)
+                        edits["gps_lon"] = String.format(java.util.Locale.US, "%.6f", lo)
+                        showMap = false
+                    },
+                    onBack = { showMap = false }
+                )
+            }
+        }
         MirageBottomSheet(title = T("${p.name} · ID", "${p.name} · IDs"), onDismiss = { idsProfile = null }) {
             androidx.compose.foundation.lazy.LazyColumn(modifier = Modifier.heightIn(max = 520.dp)) {
+                item(key = "map_button") {
+                    MirageButton(
+                        label = T("打开地图选点", "Pick on map"),
+                        icon = Icons.Rounded.Place,
+                        variant = MirageButtonVariant.Tonal,
+                        onClick = { showMap = true },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
                 items(Profiles.EDITOR_KEYS) { k ->
                     val own = k.startsWith(Profiles.OWN)
                     val base = k.removePrefix(Profiles.OWN)
