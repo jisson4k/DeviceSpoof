@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Installs the SDK pieces Mirage 6.0.0 needs into the runner's preinstalled Android SDK.
 # The image ships the SDK but does not put sdkmanager on PATH, so find it first.
+# API 37 is published as platforms;android-37.0 (minor-versioned platform names),
+# so plain "platforms;android-37" no longer exists.
 # android-actions/setup-android@v3 is not used: it asks for the removed 'tools' package
 # and fails with "Failed to find package 'tools'".
 set -euo pipefail
@@ -15,5 +17,5 @@ if [ -z "$SDKM" ]; then
 fi
 echo "sdkmanager: $SDKM"
 
-yes | "$SDKM" --install "platforms;android-37" "build-tools;37.0.0" > /dev/null
+yes | "$SDKM" --install "platforms;android-37.0" "build-tools;37.0.0" > /dev/null
 "$SDKM" --list_installed | grep -E "platforms;android-37|build-tools;37.0.0"
