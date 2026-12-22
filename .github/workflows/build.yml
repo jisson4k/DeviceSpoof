@@ -20,7 +20,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  GRADLE_VERSION: "8.11.1"
+  # Mirage 6.0.0: compileSdk 37 + libxposed 102 need AGP 9.4.1 (Gradle 9.6.0, JDK 17, build-tools 37.0.0)
+  GRADLE_VERSION: "9.6.0"
 
 jobs:
   build:
@@ -78,6 +79,12 @@ jobs:
             echo "signed=false" >> "$GITHUB_OUTPUT"
             echo "::warning::Signing secrets not found; release APK will not be built"
           fi
+
+      - name: Android SDK 37
+        uses: android-actions/setup-android@v3
+
+      - name: Install platform + build-tools 37
+        run: sdkmanager --install "platforms;android-37" "build-tools;37.0.0"
 
       - name: Brand logos (Simple Icons, CC0)
         run: bash tools/gen_logos.sh
