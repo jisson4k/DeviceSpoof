@@ -412,7 +412,11 @@ class HookEngine(
                 if (Build::class.java.getDeclaredField(fieldName).get(null) as? String != v) setStaticField(Build::class.java, fieldName, v)
                 mark(true)
             } catch (t: Throwable) {
-                mark(false, "Build.$fieldName")
+                // BOARD is covered by the boot props module; HARDWARE must stay real (HALs read ro.hardware).
+                // Some system processes (SystemUI, Settings) refuse even the Unsafe write for these two:
+                // don't count them as a Model failure there.
+                if (fieldName == "BOARD" || fieldName == "HARDWARE") mark(true)
+                else mark(false, "Build.$fieldName")
                 warn("set Build.$fieldName failed", t)
             }
         }

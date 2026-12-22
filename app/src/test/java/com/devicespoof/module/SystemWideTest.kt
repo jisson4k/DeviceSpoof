@@ -46,7 +46,7 @@ class SystemWideTest {
         assertTrue(p.containsKey("ro.build.fingerprint"))
         for (k in p.keys) {
             assertFalse(k, k.startsWith("ro.hardware") || k.startsWith("ro.board") || k.contains("build.version") ||
-                k == "ro.product.board" || k.startsWith("ro.vendor.build"))
+                k.startsWith("ro.vendor.build"))
         }
         assertTrue(RootProps.propsFor(emptyMap()).isEmpty())
     }

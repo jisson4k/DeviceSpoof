@@ -33,6 +33,7 @@ object RootProps {
         each("model", "model")
         each("device", "device")
         each("product", "name")
+        each("board", "board")   // Build.BOARD = ro.product.*.board; safe (drivers use ro.board.platform, left real)
         f["device_name"]?.trim()?.takeIf { it.isNotEmpty() }?.let {
             p["ro.product.marketname"] = it
             p["ro.product.system.marketname"] = it
@@ -53,7 +54,7 @@ object RootProps {
             p["ro.serialno"] = it
             p["ro.boot.serialno"] = it
         }
-        // never: ro.hardware, ro.board.platform, ro.product.board, ro.build.version.*, ro.vendor.build.*
+        // never: ro.hardware, ro.board.platform, ro.build.version.*, ro.vendor.build.* (ro.product.board IS faked above)
         return LinkedHashMap(p.filterValues { v -> v.none { it == '\n' || it == '\r' } })
     }
 
