@@ -59,7 +59,7 @@ tap 'Choose'; alive; dump; need 'Select shown'
 tapfirst; alive; dump; tap 'Done · 1'; alive; sleep 2; dump; need 'Apps in this profile · 1'; need 'content-desc="App: '; echo "OK app picker + strip"
 tapdesc 'App: '; alive; dump; need 'Main'; need 'Launch'; need 'Home'; need 'Remove from Mirage'
 tapdesc 'New profile'; alive; dump; need 'New profile name'
-tap 'OK'; alive; dump
+tap 'Create'; alive; dump
 [ "$(grep -o 'text="Launch"' ui.xml | wc -l)" -ge 2 ] || { echo "FAIL: second profile missing"; exit 1; }
 echo "OK named sandbox profiles"
 adb shell input keyevent KEYCODE_BACK; sleep 2; alive; dump; need 'Apps in this profile · 1'
