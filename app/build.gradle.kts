@@ -1,6 +1,6 @@
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
+    // AGP 9 has built-in Kotlin: org.jetbrains.kotlin.android must not be applied.
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
