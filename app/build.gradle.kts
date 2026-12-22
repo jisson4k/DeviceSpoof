@@ -55,10 +55,10 @@ android {
 dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
-    // LSPosed 现代 API（libxposed API 101），运行时由 LSPosed 框架提供
+    // libxposed API 102 (module side, compileOnly). The app-side service lib stays 101.0.0: 102.0.0 needs compileSdk 37.
     compileOnly("io.github.libxposed:api:102.0.0")
     // 远程偏好服务：提供 io.github.libxposed.service.XposedProvider（authority = <包名>.XposedService）
-    implementation("io.github.libxposed:service:102.0.0") {
+    implementation("io.github.libxposed:service:101.0.0") {
         // 该库自带的 kotlin-stdlib 2.2 与工程的 Kotlin 2.0 编译器不兼容，统一用工程自带版本
         exclude(group = "org.jetbrains.kotlin")
     }
