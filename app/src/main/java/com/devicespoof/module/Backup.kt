@@ -17,6 +17,44 @@ object Backup {
     const val DIR = "/data/media/0/Download/Mirage"
     private val SKIP_KEYS = setOf(Profiles.KEY, Profiles.BLOBS_KEY, AutoScope.ADDED_KEY)
 
+    /**
+     * 6.0.0 note, shown with every restore: Android Keystore keys never leave the phone's secure
+     * hardware, so they are not in the backup. Banking and messenger apps will ask for a new login.
+     */
+    const val KEYSTORE_NOTE =
+        "Keystore keys stay in the phone's security chip. Apps that bind keys to them (banking, messengers) ask for a new login after a restore."
+
+    /** One backed-up file, with the sha256 the restore checks first. */
+    data class Part(val path: String, val sha256: String, val bytes: Long)
+
+    /** Pure (unit-tested): the manifest that goes into every export folder. */
+    fun manifestJson(fullName: String, parts: List<Part>, created: Long = System.currentTimeMillis()): String {
+        val arr = JSONArray()
+        for (p in parts) arr.put(JSONObject().put("path", p.path).put("sha256", p.sha256).put("bytes", p.bytes))
+        return JSONObject()
+            .put("format", 2)
+            .put("app", "Mirage")
+            .put("name", fullName)
+            .put("created", created)
+            .put("files", arr)
+            .put("keystore", KEYSTORE_NOTE)
+            .toString(1)
+    }
+
+    /** Pure (unit-tested): paths whose sha256 in the manifest does not match the file on disk. */
+    fun brokenParts(manifest: JSONObject, actual: Map<String, String>): List<String> {
+        val arr = manifest.optJSONArray("files") ?: return emptyList()
+        val out = ArrayList<String>()
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val path = o.optString("path")
+            val want = o.optString("sha256").lowercase()
+            val have = actual[path]?.lowercase()
+            if (path.isEmpty() || want.isEmpty() || have != want) out.add(path.ifEmpty { "?" })
+        }
+        return out
+    }
+
     fun settingsJson(ctx: Context): String {
         val o = JSONObject()
         for ((k, v) in SpoofSchema.prefs(ctx).all) {
@@ -63,7 +101,14 @@ object Backup {
         if (active) sb.append("am force-stop '$pkg'\n")
         for ((part, path) in src) {
             val parent = path.substringBeforeLast('/'); val name = path.substringAfterLast('/')
-            sb.append("[ -e '$path' ] && tar -cf '$out/$part.tar' -C '$parent' '$name'\n")
+            if (active) {
+                sb.append("[ -e '$path' ] && tar -cf '$out/$part.tar' -C '$parent' '$name'\n")
+            } else {
+                // 6.0.0: parked data lives in a slot (bind mode) or in the old sandbox (rename mode)
+                val slot = Slots.part(pkg, id, if (part == "data") "ce" else if (part == "de") "de" else part)
+                sb.append("P='$slot'; [ -d \"\$P\" ] || P='$path'\n")
+                sb.append("if [ -d \"\$P\" ]; then tar -cf '$out/$part.tar' -C \"\$(dirname \"\$P\")\" \"\$(basename \"\$P\")\"; fi\n")
+            }
         }
         return sb.toString()
     }
@@ -93,14 +138,44 @@ object Backup {
         for (f in tmp.listFiles() ?: emptyArray()) f.setReadable(true, false)
         val r = RootProps.runSu(sb.toString())
         tmp.deleteRecursively()
-        return if (r?.contains("MIRAGE_OK") == true) out else null
+        if (r?.contains("MIRAGE_OK") != true) return null
+        // 6.0.0 (item F): a manifest with the sha256 of every part, written last so it covers them all
+        writeManifest(out, labels.values.firstOrNull() ?: "mirage")
+        return out
+    }
+
+    /** Hashes every file of [out] through root and writes manifest.json there. Best effort. */
+    private fun writeManifest(out: String, fullName: String) {
+        val listing = RootProps.runSu(
+            "cd '$out' && find . -type f | sort | while read f; do " +
+                "echo \"\$(sha256sum \"\$f\" | cut -d' ' -f1) \$(stat -c %s \"\$f\") \$f\"; done\necho MIRAGE_OK\n"
+        ) ?: return
+        val parts = ArrayList<Part>()
+        for (line in listing.lines()) {
+            val m = Regex("^([0-9a-f]{64}) ([0-9]+) (\\./.+)$").find(line.trim()) ?: continue
+            parts.add(Part(m.groupValues[3], m.groupValues[1], m.groupValues[2].toLongOrNull() ?: 0L))
+        }
+        if (parts.isEmpty()) return
+        val json = manifestJson(fullName, parts)
+        val b64 = android.util.Base64.encodeToString(json.toByteArray(), android.util.Base64.NO_WRAP)
+        RootProps.runSu(
+            "printf '%s' '$b64' | base64 -d > '$out/manifest.json'\n" +
+                "chown 1023:1023 '$out/manifest.json' 2>/dev/null\nchmod 664 '$out/manifest.json' 2>/dev/null\necho MIRAGE_OK\n"
+        )
     }
 
     /** Export folders, newest first (root). */
     fun list(): List<String> = (RootProps.runSu("ls -1 '$DIR' 2>/dev/null\necho MIRAGE_OK\n") ?: "")
         .lines().map { it.trim() }.filter { Regex("^[0-9]{8}-[0-9]{6}(\\.mirage)?$").matches(it) }.sortedDescending()
 
-    class ImportResult(val profiles: Int, val skipped: List<String>, val older: List<String>)
+    class ImportResult(
+        val profiles: Int,
+        val skipped: List<String>,
+        val older: List<String>,
+        /** Parts whose sha256 did not match the manifest: not restored. */
+        val damaged: List<String> = emptyList(),
+        val keystoreNote: String = KEYSTORE_NOTE
+    )
 
     /** Imports one export folder: settings, then every profile as a new parked profile. Blocking. */
     fun import(ctx: Context, folder: String): ImportResult? {
@@ -108,12 +183,26 @@ object Backup {
         val inDir = "$DIR/$folder"
         val raw = RootProps.runSu(
             "cat '$inDir/settings.json' 2>/dev/null; echo; echo '@@MIRAGE@@'\n" +
-            "for f in '$inDir'/*/*/identity.json; do [ -f \"\$f\" ] && { echo \"@@ID@@ \$f\"; cat \"\$f\"; echo; }; done\necho MIRAGE_OK\n"
+            "for f in '$inDir'/*/*/identity.json; do [ -f \"\$f\" ] && { echo \"@@ID@@ \$f\"; cat \"\$f\"; echo; }; done\n" +
+            "echo '@@MANIFEST@@'; cat '$inDir/manifest.json' 2>/dev/null; echo\n" +
+            "echo '@@HASHES@@'; cd '$inDir' && find . -name '*.tar' | sort | while read f; do sha256sum \"\$f\"; done\necho MIRAGE_OK\n"
         ) ?: return null
         val settings = raw.substringBefore("@@MIRAGE@@").trim()
         if (settings.startsWith("{")) try { restoreSettings(ctx, settings) } catch (_: Throwable) {}
+        // 6.0.0 (item F): check every sha256 before anything is written
+        val manifest = try {
+            JSONObject(raw.substringAfter("@@MANIFEST@@", "").substringBefore("@@HASHES@@").trim())
+        } catch (_: Throwable) { null }
+        val actual = LinkedHashMap<String, String>()
+        for (line in raw.substringAfter("@@HASHES@@", "").lines()) {
+            val m = Regex("^([0-9a-fA-F]{64})\\s+\\./(.+)$").find(line.trim()) ?: continue
+            actual[m.groupValues[2]] = m.groupValues[1]
+        }
+        val broken = if (manifest != null) brokenParts(manifest, actual).toSet() else emptySet()
+        // restored data always belongs to the current install, not to the old phone's uid
+        val uidOfPkg: (String) -> Int = { p -> try { ctx.packageManager.getApplicationInfo(p, 0).uid } catch (_: Throwable) { -1 } }
         var n = 0
-        val skipped = ArrayList<String>(); val older = ArrayList<String>()
+        val skipped = ArrayList<String>(); val older = ArrayList<String>(); val damaged = ArrayList<String>()
         val script = StringBuilder()
         for (chunk in raw.substringAfter("@@MIRAGE@@").split("@@ID@@ ").drop(1)) {
             val path = chunk.substringBefore("\n").trim()
@@ -129,15 +218,27 @@ object Backup {
             val m = LinkedHashMap<String, String>(); val ki = fo.keys(); while (ki.hasNext()) { val k = ki.next(); m[k] = fo.optString(k) }
             Profiles.putFields(ctx, pkg, id, m)
             val src = path.substringBeforeLast('/')
-            val dst = "${Profiles.SANDBOX}/$pkg/$id"
-            script.append("mkdir -p '$dst'\nfor t in data de ext obb media; do [ -f '$src'/\$t.tar ] || continue; rm -rf '$dst/.x'; mkdir -p '$dst/.x'; tar -xf '$src'/\$t.tar -C '$dst/.x' && mv '$dst/.x'/* '$dst'/\$t; done; rm -rf '$dst/.x'\n")
+            // A slot is the 6.0.0 home of a profile; the old sandbox folder is the rename fallback.
+            val dst = if (Profiles.modeOf(ctx, pkg) == "bind") Slots.dir(pkg, id) else "${Profiles.SANDBOX}/$pkg/$id"
+            script.append("mkdir -p '$dst'\n")
+            for (t in listOf("ce", "de", "ext", "obb", "media")) {
+                val tar = if (t == "ce") "data" else t
+                val rel = "$pkg/$id/$tar.tar"
+                if ("./$rel" in broken) { damaged.add("${o.optString("name", id)}:$tar"); continue }
+                script.append("[ -f '$src/$tar.tar' ] || continue\n")
+                script.append("rm -rf '$dst/.x' '$dst/$t'; mkdir -p '$dst/.x'\n")
+                script.append("tar -xf '$src/$tar.tar' -C '$dst/.x' && mv '$dst/.x'/* '$dst/.x'/.[!.]* '$dst/$t' 2>/dev/null; true\n")
+                script.append("mv '$dst/.x' '$dst/$t' 2>/dev/null; rm -rf '$dst/.x'\n")
+            }
+            val u = uidOfPkg(pkg)
+            if (u > 0) script.append("chown -R '$u:$u' '$dst' 2>/dev/null\nchmod 771 '$dst' '$dst/ce' 2>/dev/null\n")
             n++
         }
         if (script.isNotEmpty()) {
-            script.append("chmod 700 '${Profiles.SANDBOX}'\necho MIRAGE_OK\n")
+            script.append("chmod 700 '${Profiles.SANDBOX}' 2>/dev/null\necho MIRAGE_OK\n")
             if (RootProps.runSu(script.toString())?.contains("MIRAGE_OK") != true) return null
         }
-        return ImportResult(n, skipped, older)
+        return ImportResult(n, skipped, older, damaged)
     }
 
     // ---------------------------------------------------------------- password-locked archive

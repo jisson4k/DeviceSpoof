@@ -33,7 +33,8 @@ object Monitor {
             var cr: ContentResolver? = null
             while (true) {
                 try {
-                    Thread.sleep(2000)
+                    // 6.0.0 (C): one batch every 4 s keeps a busy app cheap
+                    Thread.sleep(4000)
                     if (cr == null) cr = try {
                         (Class.forName("android.app.ActivityThread").getMethod("currentApplication").invoke(null) as? android.app.Application)?.contentResolver
                     } catch (_: Throwable) { null }

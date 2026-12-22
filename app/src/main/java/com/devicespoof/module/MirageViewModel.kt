@@ -87,7 +87,17 @@ data class MirageUiState(
     val helpVisible: Boolean = false,
     val importDialogFiles: List<String>? = null,
     val importResultMessage: String? = null,
-    val sandboxSwitch: SandboxSwitchState = SandboxSwitchState()
+    val sandboxSwitch: SandboxSwitchState = SandboxSwitchState(),
+
+    // 6.0.0 (D): pull-to-refresh repair on Home; the hero card flashes green or red, then settles
+    val relinkBusy: Boolean = false,
+    val relinkOk: Boolean? = null,
+    val relinkMessage: String? = null,
+    val relinkAt: Long = 0L,
+
+    // 6.0.0 (E): app removal asks whether parked profiles stay or are deleted
+    val removePromptPkg: String? = null,
+    val removePromptLabel: String = ""
 )
 
 class MirageViewModel(application: Application) : AndroidViewModel(application) {
@@ -109,6 +119,8 @@ class MirageViewModel(application: Application) : AndroidViewModel(application) 
 
     init {
         refreshAllSnapshot()
+        // 6.0.0 (G): one-time short-code migration for existing profiles and apps
+        viewModelScope.launch(Dispatchers.IO) { controller.migrateCodes() }
         // 27c: LSPosed's service binds a moment after a cold start / soft restart; follow it live
         // instead of showing "LSPosed off" until the next resume.
         viewModelScope.launch {
@@ -811,6 +823,54 @@ class MirageViewModel(application: Application) : AndroidViewModel(application) 
         showSnackbar(T("已从此配置移除 $label", "Removed $label from this profile"))
     }
 
+    /** 6.0.0 (D): the one repair action. Pull down on Home to call this. */
+    fun relink() {
+        if (_state.value.relinkBusy) return
+        _state.update { it.copy(relinkBusy = true, relinkMessage = null, relinkOk = null) }
+        viewModelScope.launch(Dispatchers.IO) {
+            val out = try { controller.relinkBlocking() } catch (t: Throwable) { Relink.Out(false, t.toString()) }
+            withContext(Dispatchers.Main) {
+                _state.update {
+                    it.copy(
+                        relinkBusy = false,
+                        relinkOk = out.ok,
+                        relinkMessage = if (out.ok) T("已全部重新连接", "All re-linked") else out.message,
+                        relinkAt = System.currentTimeMillis()
+                    )
+                }
+                refreshAllSnapshot()
+                mainHandler.postDelayed({ _state.update { it.copy(relinkMessage = null) } }, 2400L)
+            }
+        }
+    }
+
+    /** Hide the flash on the hero card early (the user tapped it). */
+    fun dismissRelinkMessage() {
+        _state.update { it.copy(relinkMessage = null, relinkOk = null) }
+    }
+
+    /** 6.0.0 (E): ask before an app with parked profiles is removed from Mirage. */
+    fun askRemoveApp(pkg: String, label: String) {
+        val ap = Profiles.get(getApplication(), pkg)
+        if (ap == null || ap.list.size <= 1) {
+            removeAppFromMirage(pkg, label, wipeData = false)
+            return
+        }
+        _state.update { it.copy(removePromptPkg = pkg, removePromptLabel = label) }
+    }
+
+    fun dismissRemovePrompt() {
+        _state.update { it.copy(removePromptPkg = null, removePromptLabel = "") }
+    }
+
+    /** keepParked = true leaves the profile data on disk, false deletes every parked profile. */
+    fun confirmRemoveApp(keepParked: Boolean) {
+        val pkg = _state.value.removePromptPkg ?: return
+        val label = _state.value.removePromptLabel.ifEmpty { pkg }
+        _state.update { it.copy(removePromptPkg = null, removePromptLabel = "") }
+        removeAppFromMirage(pkg, label, wipeData = !keepParked)
+    }
+
     fun removeAppFromMirage(pkg: String, label: String, wipeData: Boolean, onDone: () -> Unit = {}) {
         viewModelScope.launch(Dispatchers.IO) {
             val err = controller.removeAppBlocking(pkg, wipeData)
@@ -909,7 +969,7 @@ class MirageViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch(Dispatchers.IO) {
             if (live) {
                 Profiles.activate(app, pkg, id)
-                controller.publishSaved()
+                controller.publishSavedBlocking()
                 if (Profiles.safe(pkg)) RootProps.runSu("am force-stop '$pkg'\necho MIRAGE_OK\n")
             }
             withContext(Dispatchers.Main) {
@@ -979,7 +1039,8 @@ class MirageViewModel(application: Application) : AndroidViewModel(application) 
             while (true) {
                 pollBoardOnce()
                 pollMonitorOnce()
-                delay(2000L)
+                // 6.0.0 (C): lower polling, the status board does not need 2 s beats
+                delay(3000L)
             }
         }
     }
@@ -1161,6 +1222,11 @@ class MirageViewModel(application: Application) : AndroidViewModel(application) 
                 if (r.older.isNotEmpty()) {
                     msg += T("；本机版本更旧，先更新：", "; older app version here, update first: ") + r.older.joinToString()
                 }
+                if (r.damaged.isNotEmpty()) {
+                    msg += T("；校验失败，未恢复：", "; checksum failed, not restored: ") + r.damaged.joinToString()
+                }
+                // 6.0.0 (F): Keystore keys never leave the phone's security chip
+                msg += "\n" + T("提示：", "Note: ") + r.keystoreNote
                 _state.update { it.copy(importResultMessage = msg) }
             }
         }

@@ -105,7 +105,10 @@ fun MirageApp(
                     onToggleTheme = { viewModel.toggleTheme() },
                     onSetLanguage = { viewModel.setLanguage(it, onRecreateActivity) },
                     onOpenSettings = { navController.navigate("settings") },
-                    onOpenHelp = { viewModel.setHelpVisible(true) }
+                    onOpenHelp = { viewModel.setHelpVisible(true) },
+                    onRelink = { viewModel.relink() },
+                    onSetTimeLock = { on, v -> viewModel.setTimeLock(on, v) },
+                    onSetLanguageLock = { on, v -> viewModel.setLanguageLock(on, v) }
                 )
             }
 
@@ -175,11 +178,8 @@ fun MirageApp(
                     onRenameProfile = { id, name -> viewModel.renameSandboxProfile(pkg, id, name) },
                     onSaveIds = { id, values -> viewModel.saveSandboxIds(pkg, id, values) },
                     onDeleteProfile = { id, name, wipe -> viewModel.deleteSandboxProfile(pkg, appLabel, id, name, wipe) },
-                    onRemoveFromMirage = { lbl, wipe ->
-                        viewModel.removeAppFromMirage(pkg, lbl, wipe) {
-                            navController.popBackStack()
-                        }
-                    },
+                    // 6.0.0 (E): with parked profiles, ask whether they stay on disk or are deleted
+                    onRemoveFromMirage = { lbl, _ -> viewModel.askRemoveApp(pkg, lbl) },
                     onDismissSwitchError = { viewModel.dismissSandboxSwitchError() }
                 )
             }
@@ -337,6 +337,34 @@ fun MirageApp(
             dismissButton = {
                 TextButton(onClick = { viewModel.cancelSoftRestart() }) {
                     Text(T("稍后", "Later"))
+                }
+            }
+        )
+    }
+
+    // 6.0.0 (E): an app with parked profiles asks: keep them on disk, or delete them too
+    if (state.removePromptPkg != null) {
+        AlertDialog(
+            onDismissRequest = { viewModel.dismissRemovePrompt() },
+            shape = MirageDialogShape,
+            title = { Text(T("保留已停用的配置？", "Keep the parked profiles?")) },
+            text = {
+                Text(
+                    T(
+                        "「${state.removePromptLabel}」还有其它配置。保留：数据留在手机上，以后重新添加可以找回。删除：所有配置的数据一并清除。",
+                        "\"${state.removePromptLabel}\" has other profiles. Keep: the data stays on the phone. Delete: every profile's data is removed too."
+                    )
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { viewModel.confirmRemoveApp(true) }) { Text(T("保留", "Keep")) }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = { viewModel.confirmRemoveApp(false) }) {
+                        Text(T("全部删除", "Delete all"), color = sem.bad)
+                    }
+                    TextButton(onClick = { viewModel.dismissRemovePrompt() }) { Text(T("取消", "Cancel")) }
                 }
             }
         )
