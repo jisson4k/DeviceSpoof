@@ -173,6 +173,7 @@ fun MirageApp(
                     onPinShortcut = { id, name -> viewModel.pinShortcut(pkg, id, name) },
                     onAddProfile = { name -> viewModel.addSandboxProfile(pkg, name) },
                     onRenameProfile = { id, name -> viewModel.renameSandboxProfile(pkg, id, name) },
+                    onSaveIds = { id, values -> viewModel.saveSandboxIds(pkg, id, values) },
                     onDeleteProfile = { id, name, wipe -> viewModel.deleteSandboxProfile(pkg, appLabel, id, name, wipe) },
                     onRemoveFromMirage = { lbl, wipe ->
                         viewModel.removeAppFromMirage(pkg, lbl, wipe) {

@@ -891,6 +891,35 @@ class MirageViewModel(application: Application) : AndroidViewModel(application) 
         refreshAllSnapshot()
     }
 
+    /** 30b: saves one app profile's own IDs; when it is the live one, re-layers, publishes and restarts only that app. */
+    fun saveSandboxIds(pkg: String, id: String, values: Map<String, String>) {
+        val app = getApplication<Application>()
+        val aid = values["android_id"]?.trim().orEmpty()
+        if (aid.isNotEmpty() && !Regex("^[0-9a-fA-F]{16}$").matches(aid)) {
+            showSnackbar(T("Android ID 需为 16 位十六进制", "Android ID must be 16 hex characters")); return
+        }
+        for (k in listOf("gps_lat", "gps_lon")) {
+            val v = values[k]?.trim().orEmpty()
+            if (v.isNotEmpty() && v.toDoubleOrNull() == null) { showSnackbar(T("GPS 无效", "Invalid GPS")); return }
+        }
+        val cur = LinkedHashMap(Profiles.fieldsOf(app, pkg, id) ?: emptyMap())
+        for ((k, v) in values) if (v.isBlank()) cur.remove(k) else cur[k] = v.trim()
+        Profiles.putFields(app, pkg, id, cur)
+        val live = Profiles.get(app, pkg)?.active == id
+        viewModelScope.launch(Dispatchers.IO) {
+            if (live) {
+                Profiles.activate(app, pkg, id)
+                controller.publishSaved()
+                if (Profiles.safe(pkg)) RootProps.runSu("am force-stop '$pkg'\necho MIRAGE_OK\n")
+            }
+            withContext(Dispatchers.Main) {
+                _state.update { it.copy(sandboxRefreshTick = it.sandboxRefreshTick + 1) }
+                showSnackbar(if (live) T("已保存，应用已重启", "Saved; the app restarts with the new IDs")
+                else T("已保存，下次启动生效", "Saved; used next time this profile opens"))
+            }
+        }
+    }
+
     fun deleteSandboxProfile(pkg: String, label: String, id: String, name: String, wipeData: Boolean) {
         val ap = Profiles.get(getApplication(), pkg) ?: return
         val wasActive = ap.active == id

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -23,6 +24,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Casino
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
@@ -85,6 +87,7 @@ fun SandboxScreen(
     onPinShortcut: (id: String, name: String) -> Unit,
     onAddProfile: (String) -> Unit,
     onRenameProfile: (id: String, name: String) -> Unit,
+    onSaveIds: (id: String, values: Map<String, String>) -> Unit = { _, _ -> },
     onDeleteProfile: (id: String, name: String, wipeData: Boolean) -> Unit,
     onRemoveFromMirage: (label: String, wipeData: Boolean) -> Unit,
     onDismissSwitchError: () -> Unit
@@ -101,6 +104,7 @@ fun SandboxScreen(
     var menuProfile by remember { mutableStateOf<Profiles.Profile?>(null) }
     var renameProfile by remember { mutableStateOf<Profiles.Profile?>(null) }
     var deleteProfile by remember { mutableStateOf<Profiles.Profile?>(null) }
+    var idsProfile by remember { mutableStateOf<Profiles.Profile?>(null) }
     var showNewDialog by remember { mutableStateOf(false) }
     var showRemoveMirage by remember { mutableStateOf(false) }
 
@@ -257,6 +261,31 @@ fun SandboxScreen(
                                 onClick = { onPinShortcut(p.id, p.name) }
                             )
                         }
+                        // 30a/30b: this profile's own IDs, and a visible delete for every profile but Main
+                        Spacer(Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            MirageButton(
+                                label = T("编辑 ID", "Edit IDs"),
+                                icon = Icons.Rounded.Edit,
+                                variant = MirageButtonVariant.Tonal,
+                                small = true,
+                                onClick = { idsProfile = p },
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (p.id != "p0") {
+                                MirageButton(
+                                    label = T("删除", "Delete"),
+                                    icon = Icons.Rounded.Delete,
+                                    variant = MirageButtonVariant.Danger,
+                                    small = true,
+                                    onClick = { deleteProfile = p }
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -314,6 +343,75 @@ fun SandboxScreen(
                 }
 
                 item(key = "spacer") { Spacer(Modifier.height(24.dp)) }
+            }
+        }
+    }
+
+    // 30b: per-profile ID editor (own data only; empty override = from the phone profile)
+    idsProfile?.let { p ->
+        val cur = remember(p.id, state.sandboxRefreshTick) { Profiles.fieldsOf(context, pkg, p.id) ?: emptyMap() }
+        val edits = remember(p.id) {
+            androidx.compose.runtime.mutableStateMapOf<String, String>().apply {
+                for (k in Profiles.EDITOR_KEYS) put(k, cur[k].orEmpty())
+            }
+        }
+        val brand = controller.savedDefaultFields()["brand"]
+        MirageBottomSheet(title = T("${p.name} · ID", "${p.name} · IDs"), onDismiss = { idsProfile = null }) {
+            androidx.compose.foundation.lazy.LazyColumn(modifier = Modifier.heightIn(max = 520.dp)) {
+                items(Profiles.EDITOR_KEYS) { k ->
+                    val own = k.startsWith(Profiles.OWN)
+                    val base = k.removePrefix(Profiles.OWN)
+                    val label = when (base) {
+                        "android_id" -> "Android ID"
+                        "gps_lat" -> T("GPS 纬度", "GPS latitude")
+                        "gps_lon" -> T("GPS 经度", "GPS longitude")
+                        "imei" -> "IMEI"
+                        "imei2" -> "IMEI 2"
+                        "serial" -> T("序列号", "Serial")
+                        "wifi_mac" -> "Wi-Fi MAC"
+                        "bt_mac" -> "Bluetooth MAC"
+                        else -> base
+                    }
+                    val gen: (() -> String)? = when (base) {
+                        "android_id" -> { { com.devicespoof.module.Rand.androidId() } }
+                        "imei", "imei2" -> { { com.devicespoof.module.Gen.imeiFor(brand) } }
+                        "serial" -> { { com.devicespoof.module.Gen.serialFor(brand) } }
+                        "wifi_mac", "bt_mac" -> { { com.devicespoof.module.Rand.mac() } }
+                        else -> null
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedTextField(
+                            value = edits[k].orEmpty(),
+                            onValueChange = { edits[k] = it },
+                            singleLine = true,
+                            label = { Text(label, fontSize = 11.sp) },
+                            placeholder = { if (own) Text(T("跟随手机配置", "from phone profile"), fontSize = 12.sp) },
+                            textStyle = MirageMonoStyle.copy(fontSize = 13.sp),
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (gen != null) {
+                            IconButton(onClick = { edits[k] = gen() }) {
+                                Icon(Icons.Rounded.Casino, contentDescription = T("随机生成", "Generate"))
+                            }
+                        }
+                    }
+                }
+                item {
+                    Spacer(Modifier.height(10.dp))
+                    MirageButton(
+                        label = T("保存", "Save"),
+                        icon = Icons.Rounded.CheckCircle,
+                        variant = MirageButtonVariant.Filled,
+                        onClick = {
+                            idsProfile = null
+                            onSaveIds(p.id, HashMap(edits))
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
             }
         }
     }

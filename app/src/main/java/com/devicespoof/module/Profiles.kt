@@ -189,10 +189,18 @@ echo MIRAGE_OK
     /** Layered identity: a profile owns only these; everything else comes from the system-wide phone profile. */
     val APP_LEVEL = setOf("android_id", "gps_lat", "gps_lon")
 
+    /** Prefix of per-profile overrides set in the app page's ID editor (empty = from the phone profile). */
+    const val OWN = "own."
+
+    /** Keys the per-profile ID editor offers, in order: the profile's own keys, then optional overrides. */
+    val EDITOR_KEYS = listOf("android_id", "gps_lat", "gps_lon", "own.imei", "own.imei2", "own.serial", "own.wifi_mac", "own.bt_mac")
+
     /** Pure (unit-tested): the system-wide fields with the profile's app-level values on top. */
     fun layered(system: Map<String, String>, profile: Map<String, String>, id: String): LinkedHashMap<String, String> {
         val f = LinkedHashMap(system)
         for ((k, v) in profile) if (k in APP_LEVEL && v.isNotEmpty()) f[k] = v
+        // 30b: IDs the user set by hand for just this profile ("own.<key>"), over the phone profile
+        for ((k, v) in profile) if (k.startsWith(OWN) && v.isNotEmpty()) f[k.removePrefix(OWN)] = v
         f["_profile"] = id
         return f
     }

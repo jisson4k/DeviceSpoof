@@ -36,6 +36,12 @@ class ProfilesTest {
         assertEquals(setOf("android_id", "gps_lat"), n.keys); assertNotEquals(sys["android_id"], n["android_id"])
     }
 
+    @Test fun ownOverridesWinOnlyWhenSet() {
+        val sys = mapOf("imei" to "350000000000001", "serial" to "SYS")
+        val f = Profiles.layered(sys, mapOf("own.imei" to "351111111111111", "own.serial" to ""), "p1")
+        assertEquals("351111111111111", f["imei"]); assertEquals("SYS", f["serial"]); assertFalse(f.containsKey("own.imei"))
+    }
+
     @Test fun archiveScriptParts() {
         val a = Backup.archiveScript("com.x", "p1", false, "/out")
         assertTrue(a.contains("/data/adb/mirage/sandbox/com.x/p1/data"))
