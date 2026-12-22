@@ -7,7 +7,13 @@ plugins {
 android {
     namespace = "com.devicespoof.module"
     // libxposed 102.0.0 is published against compileSdk 37, so Mirage builds against it too.
-    compileSdk = 37
+    // API 37 is minor-versioned: Compose BOM 2026.12.00 needs 37.1 or later, so use 37.2.
+    // The platform package is platforms;android-37.2 (see tools/ci_sdk.sh).
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 2
+        }
+    }
     buildToolsVersion = "37.0.0"
 
     defaultConfig {
