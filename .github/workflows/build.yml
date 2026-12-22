@@ -80,13 +80,9 @@ jobs:
             echo "::warning::Signing secrets not found; release APK will not be built"
           fi
 
-      # The runner image already ships the Android SDK (ANDROID_HOME).
-      # android-actions/setup-android@v3 is not used: it asks sdkmanager for the
-      # removed 'tools' package and fails with "Failed to find package 'tools'".
+      # The runner image ships the Android SDK but not sdkmanager on PATH; see tools/ci_sdk.sh.
       - name: Install platform + build-tools 37
-        run: |
-          yes | sdkmanager --install "platforms;android-37" "build-tools;37.0.0" > /dev/null
-          sdkmanager --list_installed | grep -E "platforms;android-37|build-tools;37.0.0"
+        run: bash tools/ci_sdk.sh
 
       - name: Brand logos (Simple Icons, CC0)
         run: bash tools/gen_logos.sh
