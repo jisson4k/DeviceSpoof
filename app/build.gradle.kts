@@ -12,8 +12,8 @@ android {
         applicationId = "app.mirage.zh"
         minSdk = 29
         targetSdk = 35
-        versionCode = 33
-        versionName = "4.0.0"
+        versionCode = 34
+        versionName = "5.0.0"
     }
 
     // release 签名：只有存在 KEYSTORE_FILE 环境变量且文件存在时才启用（GitHub Actions 通过 Secrets 提供）
@@ -31,7 +31,9 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfigs.findByName("release")?.let { signingConfig = it }
         }
     }

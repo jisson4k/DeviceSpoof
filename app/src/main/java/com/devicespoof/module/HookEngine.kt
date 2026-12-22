@@ -427,7 +427,14 @@ class HookEngine(
         val af = java.lang.reflect.Field::class.java.getDeclaredField("accessFlags")
         af.isAccessible = true
         af.setInt(f, af.getInt(f) and java.lang.reflect.Modifier.FINAL.inv())
-        f.set(null, value)
+        try { f.set(null, value); return } catch (_: Throwable) {}
+        // Some system processes still refuse reflective writes (Build.BOARD/HARDWARE in SystemUI etc).
+        // Write straight into the static field slot with Unsafe, which ignores the FINAL flag.
+        val u = Class.forName("sun.misc.Unsafe").getDeclaredField("theUnsafe").apply { isAccessible = true }.get(null)
+        val uc = u.javaClass
+        val base = uc.getMethod("staticFieldBase", java.lang.reflect.Field::class.java).invoke(u, f)
+        val off = uc.getMethod("staticFieldOffset", java.lang.reflect.Field::class.java).invoke(u, f) as Long
+        uc.getMethod("putObject", Any::class.java, Long::class.javaPrimitiveType, Any::class.java).invoke(u, base, off, value)
     }
 
     // ------------------------------------------------------------------ SystemProperties
@@ -501,7 +508,16 @@ class HookEngine(
             props["ro.boot.serialno"] = it
         }
         fields["timezone"]?.let { props["persist.sys.timezone"] = it }
-        if (props.isEmpty()) return
+        // Hide root / unlocked bootloader from apps that read these props directly
+        props["ro.build.tags"] = "release-keys"
+        props["ro.build.type"] = "user"
+        props["ro.debuggable"] = "0"
+        props["ro.secure"] = "1"
+        props["ro.boot.verifiedbootstate"] = "green"
+        props["ro.boot.flash.locked"] = "1"
+        props["ro.boot.veritymode"] = "enforcing"
+        props["ro.boot.vbmeta.device_state"] = "locked"
+        fields["fingerprint"]?.let { props["ro.bootimage.build.fingerprint"] = it }
 
         val cls = try {
             Class.forName("android.os.SystemProperties", false, classLoader)
