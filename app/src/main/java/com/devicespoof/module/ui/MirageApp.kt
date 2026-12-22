@@ -96,6 +96,7 @@ fun MirageApp(
                         navController.navigate("profile/${Uri.encode(name)}")
                     },
                     onActivateProfile = { viewModel.activateProfile(it) },
+                    onDeactivateProfile = { viewModel.deactivateCurrentProfile() },
                     onCreateProfile = { viewModel.createNewProfile(it) },
                     onRenameProfile = { oldN, newN -> viewModel.renameProfile(oldN, newN) },
                     onDuplicateProfile = { n, c -> viewModel.duplicateProfile(n, c) },

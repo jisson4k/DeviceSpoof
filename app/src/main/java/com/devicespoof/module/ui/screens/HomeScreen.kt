@@ -101,6 +101,7 @@ fun HomeScreen(
     onToggleMaster: (Boolean) -> Unit,
     onOpenProfile: (String) -> Unit,
     onActivateProfile: (String) -> Unit,
+    onDeactivateProfile: () -> Unit,
     onCreateProfile: (String) -> Boolean,
     onRenameProfile: (String, String) -> Unit,
     onDuplicateProfile: (String, String) -> Unit,
@@ -186,7 +187,19 @@ fun HomeScreen(
             ) {
                 // Hero Status Card
                 item(key = "hero") {
-                    MirageCard(padding = 20.dp) {
+                    val heroContainer = when {
+                        !state.masterOn -> null
+                        !state.lspConnected -> sem.badContainer
+                        state.lastStatus == null -> sem.warnContainer
+                        else -> sem.okContainer
+                    }
+                    val heroOn = when {
+                        !state.masterOn -> MaterialTheme.colorScheme.onSurface
+                        !state.lspConnected -> sem.onBadContainer
+                        state.lastStatus == null -> sem.onWarnContainer
+                        else -> sem.onOkContainer
+                    }
+                    MirageCard(padding = 20.dp, containerColor = heroContainer) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically
@@ -205,7 +218,7 @@ fun HomeScreen(
                                     Text(
                                         text = heroTitle,
                                         style = MaterialTheme.typography.titleMedium,
-                                        color = MaterialTheme.colorScheme.onSurface
+                                        color = heroOn
                                     )
                                 }
                                 Spacer(Modifier.height(4.dp))
@@ -216,7 +229,7 @@ fun HomeScreen(
                                         T("所有设置均已保留", "All settings kept safe")
                                     },
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = heroOn.copy(alpha = 0.75f)
                                 )
                             }
                             MirageSwitch(
@@ -333,7 +346,8 @@ fun HomeScreen(
                             profile = profile,
                             onClick = { onOpenProfile(profile.name) },
                             onLongPress = { menuProfile = profile },
-                            onMenuClick = { menuProfile = profile }
+                            onMenuClick = { menuProfile = profile },
+                            onSetLive = { on -> if (on) onActivateProfile(profile.name) else onDeactivateProfile() }
                         )
                     }
                 }
@@ -618,7 +632,8 @@ private fun ProfileCardItem(
     profile: ProfileSummary,
     onClick: () -> Unit,
     onLongPress: () -> Unit,
-    onMenuClick: () -> Unit
+    onMenuClick: () -> Unit,
+    onSetLive: (Boolean) -> Unit
 ) {
     val sem = MirageThemeTokens.colors
     val deviceTitle = displayDeviceTitle(profile.brand, profile.model).ifEmpty {
@@ -691,6 +706,11 @@ private fun ProfileCardItem(
                     )
                 }
             }
+            MirageSwitch(
+                checked = profile.isLive,
+                onCheckedChange = onSetLive,
+                description = T("启用此配置", "Make this profile live")
+            )
             IconButton(onClick = onMenuClick) {
                 Icon(
                     imageVector = Icons.Rounded.MoreVert,
