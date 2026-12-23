@@ -108,6 +108,24 @@ jobs:
           [ "$n" -ge 20 ] || { echo "FAIL: brand logos missing from the APK"; exit 1; }
           [ "$m" -ge 20 ] || { echo "FAIL: ic_brand logos missing from the APK"; exit 1; }
 
+      # KM edition identity: its own package so both Mirages coexist, its own LSPosed module entry.
+      - name: Verify KM identity in the APK
+        run: |
+          set -e
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          APK=$(ls app/build/outputs/apk/debug/*.apk | head -1)
+          BAD=$("$BT/aapt2" dump badging "$APK")
+          echo "$BAD" | grep -E '^package:|^application-label:'
+          echo "$BAD" | grep -q "package: name='app.mirage.zh.km' versionCode='43' versionName='6.1.1-km'" \
+            || { echo "FAIL: KM package id / version"; exit 1; }
+          echo "$BAD" | grep -q "application-label:'Mirage KM'" \
+            || { echo "FAIL: KM app label"; exit 1; }
+          unzip -p "$APK" META-INF/xposed/module.prop | tee /dev/stderr | grep -q '^id=app.mirage.zh.km$' \
+            || { echo "FAIL: module.prop id"; exit 1; }
+          unzip -p "$APK" META-INF/xposed/module.prop | grep -q '^name=Mirage KM$' \
+            || { echo "FAIL: module.prop name"; exit 1; }
+          echo "OK KM identity"
+
       - name: Build signed release APK
         if: steps.sign.outputs.signed == 'true'
         run: gradle assembleRelease --stacktrace --no-daemon

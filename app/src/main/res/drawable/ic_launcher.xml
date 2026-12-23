@@ -1,40 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Mirage logo: a white "M" with a cyan ghost echo, on a violet-to-blue squircle -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:aapt="http://schemas.android.com/aapt"
-    android:width="108dp"
-    android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
     <path android:pathData="M34,8 L74,8 C90,8 100,18 100,34 L100,74 C100,90 90,100 74,100 L34,100 C18,100 8,90 8,74 L8,34 C8,18 18,8 34,8 Z">
         <aapt:attr name="android:fillColor">
-            <gradient
-                android:type="linear"
-                android:startX="8" android:startY="8"
-                android:endX="100" android:endY="100">
-                <item android:offset="0" android:color="#FF7C3AED" />
-                <item android:offset="0.55" android:color="#FF4338CA" />
-                <item android:offset="1" android:color="#FF0EA5E9" />
+            <gradient android:type="linear" android:startX="8" android:startY="8" android:endX="100" android:endY="100">
+                <item android:offset="0" android:color="#FFFEF9C3" />
+                <item android:offset="0.55" android:color="#FFFDE047" />
+                <item android:offset="1" android:color="#FFFACC15" />
             </gradient>
         </aapt:attr>
     </path>
-    <!-- ghost echo of the M, shifted right/down -->
-    <path
-        android:fillColor="#6622D3EE"
-        android:pathData="M33,78 L33,36 L43,36 L58,57 L73,36 L83,36 L83,78 L74,78 L74,52 L58,73 L42,52 L42,78 Z" />
-    <!-- main M -->
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M27,74 L27,32 L37,32 L52,53 L67,32 L77,32 L77,74 L68,74 L68,48 L52,69 L36,48 L36,74 Z" />
-    <!-- shimmer lines (the mirage) -->
-    <path
-        android:strokeColor="#CCFFFFFF"
-        android:strokeWidth="2.5"
-        android:strokeLineCap="round"
-        android:pathData="M30,84 Q36,81 42,84 T54,84 T66,84 T78,84" />
-    <path
-        android:strokeColor="#7FFFFFFF"
-        android:strokeWidth="2"
-        android:strokeLineCap="round"
-        android:pathData="M38,91 Q43,88.5 48,91 T58,91 T68,91" />
+    <path android:fillColor="#66CA8A04" android:pathData="M33,78 L33,36 L43,36 L58,57 L73,36 L83,36 L83,78 L74,78 L74,52 L58,73 L42,52 L42,78 Z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M27,74 L27,32 L37,32 L52,53 L67,32 L77,32 L77,74 L68,74 L68,48 L52,69 L36,48 L36,74 Z" />
+    <path android:strokeColor="#CCFFFFFF" android:strokeWidth="2.5" android:strokeLineCap="round" android:pathData="M30,84 Q36,81 42,84 T54,84 T66,84 T78,84" />
+    <path android:strokeColor="#7FFFFFFF" android:strokeWidth="2" android:strokeLineCap="round" android:pathData="M38,91 Q43,88.5 48,91 T58,91 T68,91" />
 </vector>

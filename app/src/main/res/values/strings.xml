@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Mirage</string>
-    <string name="xposed_desc">Mirage: spoof device model, IDs, SIM carrier, cell towers and GPS, per app or system-wide</string>
+    <string name="app_name">Mirage KM</string>
+    <string name="xposed_desc">Mirage KM: the Mirage app for the mirage_km kernel module. Spoofs model, IDs, SIM, towers and GPS per app or system-wide, and mirrors the identity into the kernel uname layer.</string>
 </resources>

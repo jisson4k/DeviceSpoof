@@ -115,6 +115,8 @@ fun HomeScreen(
     onOpenHelp: () -> Unit,
     // 6.0.0 (D): pull-to-refresh re-links scope, config and slots; no extra button
     onRelink: () -> Unit = {},
+    // KM edition: re-read /proc/mirage_km for the kernel card
+    onCheckKernel: () -> Unit = {},
     // 6.0.0 (A): Phone locks moved up here, from Settings
     onSetTimeLock: (Boolean, String) -> Unit = { _, _ -> },
     onSetLanguageLock: (Boolean, String) -> Unit = { _, _ -> }
@@ -343,6 +345,90 @@ fun HomeScreen(
                             onClick = onOpenHelp,
                             variant = MirageButtonVariant.Text,
                             icon = Icons.AutoMirrored.Rounded.HelpOutline,
+                            small = true,
+                            modifier = Modifier.offset(x = (-10).dp)
+                        )
+                    }
+                }
+
+                // KM edition: the kernel card. The mirage_km LKM owns utsname; LSPosed owns properties.
+                item(key = "kernel") {
+                    val k = state.kernel
+                    val dim = if (k.present) 1f else 0.55f
+                    MirageCard(padding = 16.dp) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = T("内核伪装", "Kernel spoof"),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = when {
+                                        !k.present -> T("未加载 mirage_km 模块", "mirage_km module not loaded")
+                                        k.enabled -> T("内核层正在提供伪装", "The kernel layer is serving the fake")
+                                        else -> T("模块已加载，尚未开启", "Module loaded, not switched on")
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            StatusChip(
+                                ok = k.present && k.enabled,
+                                neutral = !k.present,
+                                label = when {
+                                    !k.present -> T("仅 LSPosed", "LSPosed only")
+                                    k.enabled -> T("已开启", "On")
+                                    else -> T("已加载", "Loaded")
+                                }
+                            )
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        KernelOwnerRow(
+                            title = T("内核负责", "Kernel owns"),
+                            body = T(
+                                "uname、/proc/version、主机名、内核版本",
+                                "uname, /proc/version, hostname, kernel release"
+                            ),
+                            dim = dim
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        KernelOwnerRow(
+                            title = T("LSPosed 负责", "LSPosed owns"),
+                            body = T(
+                                "机型、序列号、指纹、IMEI、MAC、GPS 等其余伪装",
+                                "model, serial, fingerprint, IMEI, MAC, GPS and the rest"
+                            ),
+                            dim = 1f
+                        )
+                        if (k.present && k.osrelease.isNotEmpty()) {
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                text = "uname -r → ${k.osrelease}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        if (!k.present) {
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                text = T(
+                                    "提示：装好 mirage_km 模块并执行 ctl.sh load 后，内核层会显示同一台设备；其余伪装现在照常工作。",
+                                    "Hint: install the mirage_km module and run ctl.sh load, and the kernel layer shows the same device. Everything else works now."
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Spacer(Modifier.height(2.dp))
+                        MirageButton(
+                            label = T("检查模块", "Check module"),
+                            onClick = onCheckKernel,
+                            variant = MirageButtonVariant.Text,
+                            icon = Icons.Rounded.RestartAlt,
                             small = true,
                             modifier = Modifier.offset(x = (-10).dp)
                         )
@@ -867,6 +953,22 @@ private fun ProfileCardItem(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
+    }
+}
+
+@Composable
+private fun KernelOwnerRow(title: String, body: String, dim: Float) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = dim)
+        )
+        Text(
+            text = body,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = dim)
+        )
     }
 }
 

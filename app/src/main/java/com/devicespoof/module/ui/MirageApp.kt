@@ -108,6 +108,7 @@ fun MirageApp(
                     onOpenSettings = { navController.navigate("settings") },
                     onOpenHelp = { viewModel.setHelpVisible(true) },
                     onRelink = { viewModel.relink() },
+                    onCheckKernel = { viewModel.refreshKernel() },
                     onSetTimeLock = { on, v -> viewModel.setTimeLock(on, v) },
                     onSetLanguageLock = { on, v -> viewModel.setLanguageLock(on, v) }
                 )

@@ -20,9 +20,11 @@ data class FieldDef(
 
 /** Field table, groups and the SharedPreferences / blob conventions. */
 object SpoofSchema {
-    const val MODULE_PKG = "app.mirage.zh"
+    // This edition's own package (BuildConfig.APPLICATION_ID = the real applicationId, suffix included),
+    // so Mirage KM and stock Mirage never share a config provider or a scope entry.
+    val MODULE_PKG: String = BuildConfig.APPLICATION_ID
     const val PREFS = "devicespoof"
-    const val AUTHORITY = "app.mirage.zh.config"
+    val AUTHORITY: String = "$MODULE_PKG.config"
     const val BLOB_KEY = "json_blob"
     const val TARGETS_KEY = "targets"
 

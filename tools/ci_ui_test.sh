@@ -2,7 +2,7 @@
 # Emulator UI test, run by GitHub Actions only. Opens Mirage, walks every bottom tab, opens the
 # model picker and the target-apps picker, checks the expected screens and that nothing crashed.
 set -eu
-PKG=app.mirage.zh
+PKG=app.mirage.zh.km
 dump() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null && adb pull /sdcard/ui.xml ui.xml >/dev/null; }
 # tap the centre of the node whose text or content-desc is exactly $1
 tap() {
@@ -56,6 +56,9 @@ _s=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1); _w=${_s%x*}; _h=${
 adb shell input swipe $((_w / 2)) $((_h / 3)) $((_w / 2)) $((_h * 4 / 5)) 400
 sleep 4; alive; dump; need 'Profiles · '
 echo "OK phone locks on home + pull-to-refresh"
+# KM edition: the Kernel spoof card is there even with no mirage_km module (greyed, LSPosed-only)
+swipeup; dump; need 'Kernel spoof'; need 'LSPosed only'; need 'mirage_km'; alive
+echo "OK kernel card degrades without the module"
 if grep -q 'text="SIM"' ui.xml || grep -q 'text="Network"' ui.xml; then echo 'FAIL: bottom tabs still there'; exit 1; fi
 if grep -q 'text="+ New' ui.xml || grep -q '＋' ui.xml; then echo 'FAIL: double plus'; exit 1; fi
 echo "OK opens on profiles home"

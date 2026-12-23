@@ -18,11 +18,13 @@ android {
 
     defaultConfig {
         applicationId = "app.mirage.zh"
+        // Mirage KM edition installs next to stock Mirage: app.mirage.zh.km
+        applicationIdSuffix = ".km"
         minSdk = 29
         // Kept at 35 on purpose: targetSdk 37 changes memory limits and Keystore key limits for the app.
         targetSdk = 35
-        versionCode = 41
-        versionName = "6.1.0"
+        versionCode = 43
+        versionName = "6.1.1-km"
     }
 
     // release 签名：只有存在 KEYSTORE_FILE 环境变量且文件存在时才启用（GitHub Actions 通过 Secrets 提供）
@@ -54,6 +56,8 @@ android {
 
     buildFeatures {
         compose = true
+        // BuildConfig.APPLICATION_ID names this edition's own config provider, so both can coexist.
+        buildConfig = true
     }
 }
 

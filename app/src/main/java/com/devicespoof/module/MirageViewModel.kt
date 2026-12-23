@@ -51,6 +51,8 @@ data class MirageUiState(
     val lspScopeSize: Int? = null,
     val rootState: Boolean? = null,
     val propsState: Boolean? = null,
+    // mirage_km kernel layer: present = /proc/mirage_km answered; enabled = it serves the fake utsname
+    val kernel: KmBridge.KernelStatus = KmBridge.KernelStatus(),
     val lastStatus: JSONObject? = null,
     val statusTick: Long = 0L,
 
@@ -198,6 +200,15 @@ class MirageViewModel(application: Application) : AndroidViewModel(application) 
     fun onResume() {
         refreshAllSnapshot()
         pollChipOnce()
+        refreshKernel()
+    }
+
+    /** Reads /proc/mirage_km through root, off the main thread. Never blocks or throws. */
+    fun refreshKernel() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val k = KmBridge.read()
+            withContext(Dispatchers.Main) { _state.update { it.copy(kernel = k) } }
+        }
     }
 
     fun onPause() {
@@ -700,6 +711,10 @@ class MirageViewModel(application: Application) : AndroidViewModel(application) 
         val tz = lockTz ?: out.defaultFieldMap["timezone"]
         if (out.carrierChanged && out.systemWide && out.masterOn) startDataGuard()
         viewModelScope.launch(Dispatchers.IO) {
+            // Kernel layer: the same model/serial/fingerprint as RootProps, or `off` when Mirage is off.
+            // Absent module, no root or a refused write leaves LSPosed spoofing as it is.
+            val kernel = KmBridge.sync(if (out.masterOn) out.defaultFieldMap else null)
+            withContext(Dispatchers.Main) { _state.update { it.copy(kernel = kernel) } }
             val tzErr = try {
                 SysTime.sync(getApplication(), tzOn, tz)
             } catch (t: Throwable) {

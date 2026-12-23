@@ -552,7 +552,7 @@ fun SettingsScreen(
                         Text(T("备份与关于", "Backup & About"), style = MaterialTheme.typography.titleSmall)
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            "Mirage ${controller.versionName()} · app.mirage.zh",
+                            "Mirage ${controller.versionName()} · ${SpoofSchema.MODULE_PKG}",
                             style = MirageMonoStyle.copy(fontSize = 12.sp),
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
