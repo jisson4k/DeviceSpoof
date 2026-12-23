@@ -6,7 +6,11 @@
 <title>选择坐标</title>
 <style>
   html, body { margin: 0; padding: 0; height: 100%; width: 100%; background: #12202E; overflow: hidden; }
-  canvas { display: block; width: 100%; height: 100%; background: #12202E; touch-action: none; }
+  canvas { display: block; width: 100%; height: 100%; background: #FF00FF; touch-action: none; }
+  /* 6.1.2 (bug 3): the same drawing as an image above the canvas. A WebView canvas is composited
+     outside the page on some devices and emulators, so it is never painted (blank map). An image is
+     always painted, and it also shows up in a screenshot. */
+  #shot { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; }
   .hud {
     position: absolute; left: 8px; bottom: 8px; z-index: 10;
     background: rgba(15,17,21,.86); color: #F2F5FA; font-size: 11px; font-family: sans-serif;
@@ -21,6 +25,7 @@
 </head>
 <body>
 <canvas id="map"></canvas>
+<img id="shot" alt="">
 <div class="hud" id="hud">点击地图选点 · 离线</div>
 <div class="zoom">
   <button id="zin" aria-label="zoom in">+</button>
@@ -37,6 +42,7 @@
   };
   var cv = document.getElementById('map');
   var ctx = cv.getContext('2d');
+  var shot = document.getElementById('shot');
   var hud = document.getElementById('hud');
   var W = 0, H = 0, dpr = 1, drew = 0;
   var LAND = window.WORLD || [];
@@ -44,6 +50,7 @@
   var view = { lon: 105.0, lat: 20.0, ppd: 2.0 };
   var MIN_PPD = 0.5, MAX_PPD = 60.0;
   var marker = null;   // {lat, lon}
+  var lastShot = 0;
 
   // 6.1.2: size the canvas from the real laid-out box. A WebView that is still 0x0 returns here and
   // the ResizeObserver (or the next redraw from Android) calls us again.
@@ -82,6 +89,18 @@
     var halfLat = (H / 2) / view.ppd;
     if (halfLon >= 180) view.lon = 0; else view.lon = Math.max(-180 + halfLon, Math.min(180 - halfLon, view.lon));
     if (halfLat >= 85) view.lat = 0; else view.lat = Math.max(-85 + halfLat, Math.min(85 - halfLat, view.lat));
+  }
+
+  // Copy the canvas into the visible image (throttled: a drag redraws many times a second).
+  function refreshShot(force) {
+    try {
+      var now = Date.now();
+      if (!force && now - lastShot < 80) return;
+      lastShot = now;
+      shot.src = cv.toDataURL('image/png');
+    } catch (e) {
+      __errs.push('shot: ' + e);
+    }
   }
 
   function draw() {
@@ -134,6 +153,7 @@
       ctx.fillStyle = '#FFFFFF';
       ctx.beginPath(); ctx.arc(mx, my, 3, 0, Math.PI * 2); ctx.fill();
     }
+    refreshShot(false);
   }
 
   function notify() {
@@ -240,9 +260,9 @@
   resize();
   fitWorld();
   report();
-  setTimeout(function(){ resize(); if (!marker) fitWorld(); }, 250);
-  setTimeout(function(){ resize(); if (!marker) fitWorld(); }, 1000);
-  setTimeout(function(){ resize(); if (!marker) fitWorld(); }, 2500);
+  setTimeout(function(){ resize(); if (!marker) fitWorld(); refreshShot(true); }, 250);
+  setTimeout(function(){ resize(); if (!marker) fitWorld(); refreshShot(true); }, 1000);
+  setTimeout(function(){ resize(); if (!marker) fitWorld(); refreshShot(true); }, 2500);
 </script>
 </body>
 </html>
