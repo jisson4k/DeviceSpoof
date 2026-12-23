@@ -22,6 +22,10 @@ It does not contain or build the Android app.
   Keys: `sysname nodename release version machine model serial fingerprint`,
   plus the commands `on`, `off`, `reset`. Tokens are split on `;` or newline.
 
+  A `release=` value must start with `5.10.240-DragonHeart`. Any other value is
+  refused with `-EINVAL` (and a `dmesg` warning), so `uname -r` always keeps the
+  prefix the scripts check.
+
 * With the flag on, the module rewrites the fields of `init_uts_ns.name`. That is
   the data the kernel itself returns for `uname(2)` and for
   `/proc/sys/kernel/{ostype,hostname,osrelease,version}` and `/proc/version`.
@@ -30,21 +34,47 @@ It does not contain or build the Android app.
 * `model`, `serial` and `fingerprint` are kept in the module and served at
   `/proc/mirage_km` for userspace to read.
 
-## Limit you must know
+## Limit you must know (honest note)
 
 Android properties (`getprop`, `ro.product.model`, `ro.serialno`, ...) are **not**
 served by the kernel. `init` creates one shared anonymous mapping, and every
 process reads the property area directly from memory, with no syscall. No kernel
 function is on that path, so no kprobe, kretprobe or ftrace hook can see it, and
-no exported symbol exists for it. This module therefore spoofs what the kernel
-really serves (utsname) and holds the rest.
+no exported symbol exists for it.
+
+So, in plain words:
+
+* `model`, `serial` and `fingerprint` are only **held** by the module and served
+  at `/proc/mirage_km` for userspace to read. They do not change `getprop`.
+* The real kernel-side spoof is `utsname`: `uname`, `/proc/version` and
+  `/proc/sys/kernel/{ostype,hostname,osrelease,version}`.
+* The change is **system-wide**, not per-app. Every process on the phone sees the
+  same spoofed utsname while it is on.
+
+## Release-field safety
+
+A spoofed `release` (what `uname -r` shows) must not lock the owner out of
+`ctl.sh load` / `unload` or wrongly trip the boot crash guard. Two layers keep
+that safe:
+
+1. The module refuses a `release=` value without the `5.10.240-DragonHeart`
+   prefix, so the live release keeps the string the scripts test.
+2. `customize.sh` writes the true release to `/data/adb/mirage_km/true_release` at
+   install time, and `ctl.sh load` compares the kernel against that saved value
+   (falling back to live `uname -r` only when the module is not loaded, so it
+   cannot be spoofed at that moment). `ctl.sh unload` uses `/proc/modules` and the
+   crash guard uses the `loading` marker, so neither reads `uname -r` at all.
+
+That way load, unload, reinstall and the crash guard work with or without a
+release spoof.
 
 ## Symbols used (all present in ref/phone.symvers)
 
 `init_uts_ns` 0x34021ea3, `proc_create` 0x02de77b2, `proc_remove` 0xbf85d9da,
 `single_open` 0x39c9e262, `single_release` 0x1527f66d, `seq_read` 0x50979117,
 `seq_lseek` 0xb0a080db, `seq_printf` 0x08de96e8, `strscpy` 0xdd64e639,
-`memcpy` 0x4829a47e, `mutex_lock` 0xeb9065d9, `mutex_unlock` 0xe8b268ae,
+`strncmp` 0x5a921311, `memcpy` 0x4829a47e, `mutex_lock` 0xeb9065d9,
+`mutex_unlock` 0xe8b268ae,
 `strncpy_from_user` 0x24428be5, `strlen`, `strcmp`, `strchr`, `memset`,
 `module_layout` 0x09b9a5d7.
 
@@ -78,6 +108,8 @@ test.
 su -c 'sh /data/adb/modules/mirage_km/ctl.sh load'
 su -c 'dmesg | grep -i mirage_km | tail -20'
 su -c 'cat /proc/mirage_km'
+su -c 'sh /data/adb/modules/mirage_km/ctl.sh status'   # saved vs live release
+su -c 'sh /data/adb/modules/mirage_km/ctl.sh unload'   # works even while release is spoofed
 ```
 
 The first load is manual (Action button or `ctl.sh load`). Boot auto-load is

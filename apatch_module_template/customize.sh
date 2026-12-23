@@ -1,8 +1,16 @@
 #!/system/bin/sh
-rel=$(uname -r)
+# Record the real kernel release at install time and check the kernel against it.
+# A loaded mirage_km can spoof uname -r; the saved value lets a reinstall still
+# see the true kernel instead of the spoofed one.
+STATE=/data/adb/mirage_km
+WANT=5.10.240-DragonHeart
+rel=$(cat $STATE/true_release 2>/dev/null)
+if [ -z "$rel" ]; then rel=$(uname -r); fi
 case "$rel" in
-  5.10.240-DragonHeart*) ui_print "- Kernel $rel OK" ;;
-  *) abort "! This build only fits 5.10.240-DragonHeart (you have $rel)" ;;
+  $WANT*) ui_print "- Kernel $rel OK"
+          mkdir -p $STATE
+          [ -s $STATE/true_release ] || echo "$rel" > $STATE/true_release ;;
+  *) abort "! This build only fits $WANT (you have $rel)" ;;
 esac
 set_perm_recursive "$MODPATH" 0 0 0755 0644
 set_perm "$MODPATH/ctl.sh" 0 0 0755

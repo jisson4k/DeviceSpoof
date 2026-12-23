@@ -14,8 +14,13 @@
  *
  * Only symbols that are exported on this phone (ref/phone.symvers) are used:
  *   init_uts_ns (0x34021ea3), proc_create, proc_remove, single_open,
- *   single_release, seq_read, seq_lseek, seq_printf, strscpy, memcpy,
- *   mutex_lock, mutex_unlock, kzalloc, kfree, strncpy_from_user.
+ *   single_release, seq_read, seq_lseek, seq_printf, strscpy, strncmp, memcpy,
+ *   memset, mutex_lock, mutex_unlock, strncpy_from_user.
+ *
+ * Safety: a "release=" override must keep the prefix 5.10.240-DragonHeart.
+ * ctl.sh, customize.sh and the boot crash guard all check that prefix, so a
+ * spoofed uname -r can never lock the owner out of load/unload or trip the
+ * crash guard by accident. Anything else is refused with -EINVAL.
  *
  * Hard limit, on purpose: Android properties (getprop, ro.product.model,
  * ro.serialno, ...) are NOT served by the kernel. init puts them in a shared
@@ -42,6 +47,9 @@
 #define SERIAL_LEN	128
 #define FP_LEN		256
 #define INBUF_MAX	2048
+
+/* Every release override must keep this prefix; see the header comment. */
+#define MIRAGE_KREL	"5.10.240-DragonHeart"
 
 struct mirage_state {
 	bool enabled;
@@ -151,8 +159,14 @@ static int mirage_token(char *tok)
 		return mirage_set(st.sysname, UTS_FIELD_LEN, val);
 	if (!strcmp(tok, "nodename"))
 		return mirage_set(st.nodename, UTS_FIELD_LEN, val);
-	if (!strcmp(tok, "release"))
+	if (!strcmp(tok, "release")) {
+		if (strncmp(val, MIRAGE_KREL, strlen(MIRAGE_KREL)) != 0) {
+			pr_warn("release=%s refused: must start with %s\n",
+				val, MIRAGE_KREL);
+			return -EINVAL;
+		}
 		return mirage_set(st.release, UTS_FIELD_LEN, val);
+	}
 	if (!strcmp(tok, "version"))
 		return mirage_set(st.version, UTS_FIELD_LEN, val);
 	if (!strcmp(tok, "machine"))
