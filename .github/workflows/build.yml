@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 env:
   DH_REPO: https://github.com/cyberknight777/dragonheart_kernel_motorola_cancunf.git
@@ -120,3 +120,16 @@ jobs:
         with:
           name: mirage_km-dragonheart
           path: dist/
+
+      - name: Publish beta prerelease (workflow_dispatch only)
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: mirage_km-v0.1.0-beta
+        run: |
+          gh release delete "$TAG" -R "$GITHUB_REPOSITORY" --yes --cleanup-tag 2>/dev/null || true
+          gh release create "$TAG" dist/* -R "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --prerelease \
+            --title "mirage_km v0.1.0 beta (DragonHeart 5.10.240)" \
+            --notes "RAM-only APatch kernel module for Moto g54, kernel 5.10.240-DragonHeart. CRC gate + vermagic asserted green in CI. Beta / review only; owner loads with ctl.sh. Nothing merged."
+
