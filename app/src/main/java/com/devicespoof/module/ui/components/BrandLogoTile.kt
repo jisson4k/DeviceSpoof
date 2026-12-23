@@ -16,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -258,6 +259,9 @@ fun BrandLogoTile(
                     painter = painterResource(drawRes),
                     contentDescription = null,
                     contentScale = ContentScale.Fit,
+                    // 6.1.1: CI logos are white vectors. Google's tile is white, so its G was
+                    // white-on-white (invisible). Tint it Google blue on that one tile.
+                    colorFilter = if (slug == "google") ColorFilter.tint(Color(0xFF4285F4)) else null,
                     modifier = Modifier
                         .size(size)
                         .padding(pad)
