@@ -14,11 +14,23 @@ import org.json.JSONObject
  *  - Identity: each profile keeps its own field map; the active one is the app's own profile
  *    (app_blobs[pkg]) with "_profile" = its id, which also gives it its own Keystore aliases.
  *  - "p0" is the app's original data (Main).
+ *  - Every switch writes /data/user/0/<pkg>/.mirage_profile with the profile id. The stamp travels
+ *    inside the data, so the bookkeeping can be checked against the disk: a record that says p1
+ *    while the disk holds p0's data is repaired by the next switch instead of mixing two profiles.
  */
 object Profiles {
     const val KEY = "app_profiles"
     const val BLOBS_KEY = "app_profile_blobs"
     const val SANDBOX = "/data/adb/mirage/sandbox"
+    /** On-disk profile marker inside the live data dir (root writes it, the app never reads it). */
+    const val STAMP = ".mirage_profile"
+    /** Pref prefix: which switch mechanism worked last for an app ("bind" or "rename"). */
+    const val MODE_KEY = "app_switch_mode"
+
+    /** Result of a switch (6.0.0): [error] null = ok, [mode] = which mechanism was used. */
+    data class Switched(val error: String?, val mode: String) {
+        val ok: Boolean get() = error == null
+    }
     private val SAFE_PKG = Regex("^[A-Za-z0-9._]{2,200}$")
     private val SAFE_ID = Regex("^p[0-9]{1,4}$")
 
@@ -123,36 +135,79 @@ object Profiles {
 
     /**
      * Pure (unit-tested): the root script that parks [from]'s data and brings [to]'s in.
-     * Owner, mode and SELinux label are read from the live data dir first, so a fresh profile's
-     * empty dirs and data from an older install of the app get the right ones. Any failed move is
-     * rolled back, so the app is never left without its data dir.
+     *
+     * Idempotent and self-checking:
+     *  - the app is force-stopped until no process is left (a broadcast can restart it);
+     *  - owner, mode and SELinux label are read from the live dir, so a fresh dir, data from an
+     *    older install and a reinstall all get the right ones;
+     *  - a parked copy that is already there is moved aside (never nested inside itself);
+     *  - a failed move is rolled back, so the app is never left without its data dir;
+     *  - [from] = [to] verifies and stamps only, so a stale record (active = p1, data = p0) is
+     *    repaired instead of silently mixing two profiles;
+     *  - the incoming data gets the profile stamp; the caller can prove which profile is on disk.
      */
     fun switchScript(pkg: String, from: String, to: String): String {
         require(safe(pkg, from, to))
         return """
 P='$pkg'; S='$SANDBOX/$pkg'; FROM='$from'; TO='$to'
-D='/data/user/0/'"${'$'}P"; E='/data/user_de/0/'"${'$'}P"; X='/data/media/0/Android/data/'"${'$'}P"; O='/data/media/0/Android/obb/'"${'$'}P"; MD='/data/media/0/Android/media/'"${'$'}P"
-[ -d "${'$'}D" ] || { echo "MIRAGE_ERR app data missing"; exit 1; }
-U=${'$'}(stat -c %u "${'$'}D"); G=${'$'}(stat -c %g "${'$'}D"); M=${'$'}(stat -c %a "${'$'}D"); C=${'$'}(stat -c %C "${'$'}D")
-if [ -d "${'$'}E" ]; then EU=${'$'}(stat -c %u "${'$'}E"); EG=${'$'}(stat -c %g "${'$'}E"); EM=${'$'}(stat -c %a "${'$'}E"); EC=${'$'}(stat -c %C "${'$'}E"); else EU=${'$'}U; EG=${'$'}G; EM=${'$'}M; EC=${'$'}C; fi
-XU=""; [ -d "${'$'}X" ] && { XU=${'$'}(stat -c %u "${'$'}X"); XG=${'$'}(stat -c %g "${'$'}X"); XC=${'$'}(stat -c %C "${'$'}X"); }
-am force-stop "${'$'}P"; sleep 0.3
-mkdir -p "${'$'}S/${'$'}FROM" "${'$'}S/${'$'}TO"; chmod 700 /data/adb/mirage "$SANDBOX" "${'$'}S" 2>/dev/null
-# swap <name> <path> <need-dir>
+D='/data/user/0/'${'$'}P; E='/data/user_de/0/'${'$'}P
+X='/data/media/0/Android/data/'${'$'}P; O='/data/media/0/Android/obb/'${'$'}P; MD='/data/media/0/Android/media/'${'$'}P
+STAMP='.mirage_profile'
+# 1. the process must be gone before the data dir moves (a broadcast or a job can restart it)
+i=0
+while [ ${'$'}i -lt 10 ]; do
+  am force-stop "${'$'}P" >/dev/null 2>&1
+  sleep 0.25
+  pidof "${'$'}P" >/dev/null 2>&1 || break
+  i=${'$'}((i+1))
+done
+if pidof "${'$'}P" >/dev/null 2>&1; then echo "MIRAGE_ERR app still running"; exit 1; fi
+# 2. owner / mode / label of the live data (also needed for a fresh dir or an older install)
+U=${'$'}(stat -c %u "${'$'}D" 2>/dev/null)
+if [ -z "${'$'}U" ]; then U=${'$'}(dumpsys package "${'$'}P" 2>/dev/null | sed -n 's/.*userId=\([0-9]\{1,\}\).*/\1/p' | head -n 1); fi
+[ -z "${'$'}U" ] && { echo "MIRAGE_ERR app not installed"; exit 1; }
+G=${'$'}(stat -c %g "${'$'}D" 2>/dev/null); [ -z "${'$'}G" ] && G="${'$'}U"
+M=${'$'}(stat -c %a "${'$'}D" 2>/dev/null); [ -z "${'$'}M" ] && M=771
+C=${'$'}(stat -c %C "${'$'}D" 2>/dev/null); [ -z "${'$'}C" ] && C='u:object_r:app_data_file:s0'
+if [ -d "${'$'}E" ]; then EU=${'$'}(stat -c %u "${'$'}E"); EG=${'$'}(stat -c %g "${'$'}E"); EM=${'$'}(stat -c %a "${'$'}E"); EC=${'$'}(stat -c %C "${'$'}E"); else EU="${'$'}U"; EG="${'$'}G"; EM=771; EC='u:object_r:de_data_file:s0'; fi
+XU=${'$'}(stat -c %u "${'$'}X" 2>/dev/null); XG=${'$'}(stat -c %g "${'$'}X" 2>/dev/null); XC=${'$'}(stat -c %C "${'$'}X" 2>/dev/null)
+[ -z "${'$'}XU" ] && { XU="${'$'}U"; XG="${'$'}G"; XC='u:object_r:media_rw_data_file:s0'; }
+[ -z "${'$'}XG" ] && XG="${'$'}G"
+mkdir -p "${'$'}S/${'$'}FROM" "${'$'}S/${'$'}TO" 2>/dev/null
+chmod 700 /data/adb/mirage "$SANDBOX" "${'$'}S" 2>/dev/null
+# swap <part> <live path> <must exist after>
 swap() {
-  n="${'$'}1"; d="${'$'}2"
-  if [ -e "${'$'}d" ]; then mv "${'$'}d" "${'$'}S/${'$'}FROM/${'$'}n" || return 1; fi
+  n="${'$'}1"; d="${'$'}2"; need="${'$'}3"
+  park="${'$'}S/${'$'}FROM/${'$'}n"
+  if [ "${'$'}FROM" = "${'$'}TO" ]; then
+    [ -e "${'$'}d" ] || [ "${'$'}need" = 1 ] || return 0
+    [ -e "${'$'}d" ] || mkdir -p "${'$'}d" || return 1
+    return 0
+  fi
+  if [ -e "${'$'}d" ]; then
+    if [ -e "${'$'}park" ]; then mv "${'$'}park" "${'$'}park.old" 2>/dev/null || rm -rf "${'$'}park"; fi
+    mv "${'$'}d" "${'$'}park" || return 1
+  fi
   if [ -e "${'$'}S/${'$'}TO/${'$'}n" ]; then
-    mv "${'$'}S/${'$'}TO/${'$'}n" "${'$'}d" || { mv "${'$'}S/${'$'}FROM/${'$'}n" "${'$'}d"; return 1; }
-  elif [ "${'$'}3" = 1 ]; then
-    mkdir -p "${'$'}d" || { mv "${'$'}S/${'$'}FROM/${'$'}n" "${'$'}d"; return 1; }
+    mv "${'$'}S/${'$'}TO/${'$'}n" "${'$'}d" || { [ -e "${'$'}park" ] && mv "${'$'}park" "${'$'}d"; return 1; }
+  elif [ "${'$'}need" = 1 ]; then
+    mkdir -p "${'$'}d" || { [ -e "${'$'}park" ] && mv "${'$'}park" "${'$'}d"; return 1; }
   fi
   return 0
 }
-# fix <path> <uid> <gid> <mode> <context>: only when the owner is not the app (fresh dir or reinstall)
+# fix <path> <uid> <gid> <mode> <context>: owner, mode and label always end up as the app's
 fix() {
   [ -e "${'$'}1" ] || return 0
-  if [ "${'$'}(stat -c %u "${'$'}1")" != "${'$'}2" ]; then chown -R "${'$'}2:${'$'}3" "${'$'}1"; chmod "${'$'}4" "${'$'}1"; chcon -R "${'$'}5" "${'$'}1" 2>/dev/null; fi
+  if [ "${'$'}(stat -c %u "${'$'}1")" != "${'$'}2" ]; then
+    chown -R "${'$'}2:${'$'}3" "${'$'}1" 2>/dev/null
+    chmod "${'$'}4" "${'$'}1" 2>/dev/null
+    chcon -R "${'$'}5" "${'$'}1" 2>/dev/null || restorecon -R "${'$'}1" 2>/dev/null
+  else
+    chcon "${'$'}5" "${'$'}1" 2>/dev/null
+    if [ "${'$'}(stat -c %C "${'$'}1")" != "${'$'}5" ]; then
+      chcon -R "${'$'}5" "${'$'}1" 2>/dev/null || restorecon -R "${'$'}1" 2>/dev/null
+    fi
+  fi
   return 0
 }
 swap data "${'$'}D" 1 || { echo "MIRAGE_ERR data move failed"; exit 1; }
@@ -160,15 +215,21 @@ swap de "${'$'}E" 1 || { echo "MIRAGE_ERR device storage move failed"; exit 1; }
 swap ext "${'$'}X" 0 || echo "MIRAGE_WARN shared storage not moved"
 swap obb "${'$'}O" 0 || echo "MIRAGE_WARN obb not moved"
 swap media "${'$'}MD" 0 || echo "MIRAGE_WARN media not moved"
+[ "${'$'}FROM" != "${'$'}TO" ] && rm -rf "${'$'}S/${'$'}FROM"/*.old 2>/dev/null
 # the incoming profile starts with clean caches (nothing cached from another profile)
 rm -rf "${'$'}D/cache/"* "${'$'}D/code_cache/"* 2>/dev/null
 fix "${'$'}D" "${'$'}U" "${'$'}G" "${'$'}M" "${'$'}C"
 fix "${'$'}E" "${'$'}EU" "${'$'}EG" "${'$'}EM" "${'$'}EC"
-[ -n "${'$'}XU" ] && fix "${'$'}X" "${'$'}XU" "${'$'}XG" 771 "${'$'}XC"
-[ -n "${'$'}XU" ] && fix "${'$'}O" "${'$'}XU" "${'$'}XG" 771 "${'$'}XC"
-[ -n "${'$'}XU" ] && fix "${'$'}MD" "${'$'}XU" "${'$'}XG" 771 "${'$'}XC"
-# verify: the live data dir belongs to the app again
-[ "${'$'}(stat -c %u "${'$'}D")" = "${'$'}U" ] || { echo "MIRAGE_ERR verify failed"; exit 1; }
+fix "${'$'}X" "${'$'}XU" "${'$'}XG" 771 "${'$'}XC"
+fix "${'$'}O" "${'$'}XU" "${'$'}XG" 771 "${'$'}XC"
+fix "${'$'}MD" "${'$'}XU" "${'$'}XG" 771 "${'$'}XC"
+# the live data now belongs to TO: the stamp is the on-disk proof that the switch happened
+printf '%s' "${'$'}TO" > "${'$'}D/${'$'}STAMP" 2>/dev/null || { echo "MIRAGE_ERR stamp failed"; exit 1; }
+chown "${'$'}U:${'$'}G" "${'$'}D/${'$'}STAMP" 2>/dev/null
+chmod 600 "${'$'}D/${'$'}STAMP" 2>/dev/null
+[ "${'$'}(cat "${'$'}D/${'$'}STAMP" 2>/dev/null)" = "${'$'}TO" ] || { echo "MIRAGE_ERR verify stamp"; exit 1; }
+[ "${'$'}(stat -c %u "${'$'}D")" = "${'$'}U" ] || { echo "MIRAGE_ERR verify owner"; exit 1; }
+echo "MIRAGE_PROFILE=${'$'}TO"
 echo MIRAGE_OK
 """.trimStart()
     }
@@ -176,7 +237,7 @@ echo MIRAGE_OK
     /** Pure (unit-tested): root script that deletes one parked profile's data. */
     fun deleteScript(pkg: String, id: String): String {
         require(safe(pkg, id) && id != "p0")
-        return "rm -rf '$SANDBOX/$pkg/$id'\necho MIRAGE_OK\n"
+        return "rm -rf '$SANDBOX/$pkg/$id' '${Slots.dir(pkg, id)}'\necho MIRAGE_OK\n"
     }
 
     // ---------------------------------------------------------------- switch + open (shortcuts, launcher icon)
@@ -213,6 +274,7 @@ echo MIRAGE_OK
 
     /** Writes [id]'s identity as the app's own blob (with "_profile") in local prefs. */
     fun activate(ctx: Context, pkg: String, id: String) {
+        if (!safe(pkg, id)) return
         val sp = SpoofSchema.prefs(ctx)
         val f = layered(systemFields(ctx), fieldsOf(ctx, pkg, id) ?: emptyMap(), id)
         val targets = sp.getStringSet(SpoofSchema.TARGETS_KEY, emptySet()) ?: emptySet()
@@ -237,22 +299,70 @@ echo MIRAGE_OK
         else -> null
     }
 
-    /** Blocking: swaps the app's data to [id] (if not already), activates and publishes. Null = ok, else the error. */
-    fun switchNow(ctx: Context, pkg: String, id: String): String? {
-        val ap = get(ctx, pkg) ?: return "no profiles"
-        if (ap.list.none { it.id == id }) return "profile deleted"
-        if (id != ap.active) {
-            val out = RootProps.runSu(switchScript(pkg, ap.active, id)) ?: return "root"
-            if (!out.contains("MIRAGE_OK")) return Regex("MIRAGE_ERR (.*)").find(out)?.groupValues?.get(1) ?: out.takeLast(120)
-            put(ctx, pkg, ap.copy(active = id))
-        }
-        activate(ctx, pkg, id)
-        // the module service binds a moment after a cold start
-        for (i in 0 until 20) { if (RemotePrefs.publishFromLocal(ctx)) break; Thread.sleep(100) }
-        return null
+    /**
+     * Blocking: makes the on-disk data and the published identity match [id]. Null = ok, else the error.
+     * The script always runs (even when the record already says [id]) and stamps the data, so a record
+     * that drifted from the disk cannot keep two profiles on one data dir.
+     */
+    fun switchNow(ctx: Context, pkg: String, id: String): String? = switchTo(ctx, pkg, id).error
+
+    /** Last switch mechanism that worked for [pkg]: "bind" (6.0.0 slots) or "rename" (5.5.0 fallback). */
+    fun modeOf(ctx: Context, pkg: String): String =
+        SpoofSchema.prefs(ctx).getString("$MODE_KEY.$pkg", "rename") ?: "rename"
+
+    private fun setMode(ctx: Context, pkg: String, mode: String) {
+        SpoofSchema.prefs(ctx).edit().putString("$MODE_KEY.$pkg", mode).commit()
     }
 
-    /** Pins a home-screen shortcut that opens [pkg] in profile [id], labelled with the profile's name. */
+    /** Pinned slots (one per app), for the boot script. */
+    fun pinsOf(ctx: Context): List<Triple<String, String, Int>> {
+        val out = ArrayList<Triple<String, String, Int>>()
+        for (pkg in apps(ctx)) {
+            val ap = get(ctx, pkg) ?: continue
+            if (!safe(pkg, ap.active) || ap.active == "p0") continue
+            val uid = try { ctx.packageManager.getApplicationInfo(pkg, 0).uid } catch (_: Throwable) { 0 }
+            out.add(Triple(pkg, ap.active, uid))
+        }
+        return out
+    }
+
+    /** Rewrites the boot script from the current pins. Never throws. */
+    fun syncBoot(ctx: Context) {
+        try { Slots.writeBootScript(pinsOf(ctx)) } catch (_: Throwable) {}
+    }
+
+    /**
+     * 6.0.0 switch: bind-mount the profile slot first (per-app, so two apps can hold two different
+     * profiles at the same time). When the mount or its stamp check fails, the 5.5.0 rename-swap runs
+     * instead and [modeOf] reports "rename" for that app. Blocking.
+     */
+    fun switchTo(ctx: Context, pkg: String, id: String): Switched {
+        val ap = get(ctx, pkg) ?: return Switched("no profiles", "rename")
+        if (ap.list.none { it.id == id }) return Switched("profile deleted", "rename")
+        if (!safe(pkg, id, ap.active)) return Switched("bad profile id", "rename")
+        var mode = "rename"
+        var err: String? = null
+        val bind = try { RootProps.runSu(Slots.bindScript(pkg, ap.active, id)) } catch (_: Throwable) { null }
+        if (bind != null && bind.contains("MIRAGE_MODE=bind")) {
+            mode = "bind"
+        } else {
+            // the failed bind may have left mounts behind: take them off before the rename swap
+            try { RootProps.runSu(Slots.unbindScript(pkg)) } catch (_: Throwable) {}
+            val out = RootProps.runSu(switchScript(pkg, ap.active, id))
+            if (out == null) err = "root"
+            else if (!out.contains("MIRAGE_OK"))
+                err = Regex("MIRAGE_ERR (.*)").find(out)?.groupValues?.get(1) ?: out.takeLast(120)
+        }
+        if (err != null) return Switched(err, mode)
+        if (id != ap.active) put(ctx, pkg, ap.copy(active = id))
+        activate(ctx, pkg, id)
+        setMode(ctx, pkg, mode)
+        syncBoot(ctx)
+        if (!RemotePrefs.publishFromLocalRetry(ctx)) return Switched("config not published", mode)
+        return Switched(null, mode)
+    }
+
+    /** Pins a home-screen shortcut that opens [pkg] in profile [id], labelled with [name]. */
     fun pinShortcut(ctx: Context, pkg: String, id: String, name: String): Boolean = try {
         val sm = ctx.getSystemService(android.content.pm.ShortcutManager::class.java)
         val d = ctx.packageManager.getApplicationIcon(pkg)
@@ -266,7 +376,7 @@ echo MIRAGE_OK
         paint.isFakeBoldText = true; c.drawText("M", 160f, 173f, paint)
         val i = android.content.Intent(ctx, ProfileLaunchActivity::class.java).setAction(android.content.Intent.ACTION_VIEW)
             .putExtra(EXTRA_PKG, pkg).putExtra(EXTRA_ID, id)
-        val info = android.content.pm.ShortcutInfo.Builder(ctx, "$pkg/$id").setShortLabel(name.take(24)).setLongLabel(name)
+        val info = android.content.pm.ShortcutInfo.Builder(ctx, "$pkg/$id").setShortLabel(Codes.shortLabel(name)).setLongLabel(name)
             .setIcon(android.graphics.drawable.Icon.createWithBitmap(bmp)).setIntent(i).build()
         sm != null && sm.isRequestPinShortcutSupported && sm.requestPinShortcut(info, null)
     } catch (_: Throwable) { false }
@@ -285,17 +395,23 @@ class ProfileLaunchActivity : android.app.Activity() {
         if (pkg == null || !Profiles.safe(pkg, id) || Profiles.get(this, pkg) == null) { finish(); return }
         val name = Profiles.get(this, pkg)?.list?.firstOrNull { it.id == id }?.name ?: id
         val app = applicationContext
-        if (Profiles.get(this, pkg)?.active != id)
+        // 6.0.0: a pinned profile is already mounted, so its shortcut opens the app directly.
+        val upToDate = Profiles.get(this, pkg)?.active == id
+        if (!upToDate)
             android.widget.Toast.makeText(app, T("正在打开 $name…", "Opening $name…"), android.widget.Toast.LENGTH_SHORT).show()
+        fun launch() {
+            packageManager.getLaunchIntentForPackage(pkg)?.let {
+                it.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(Profiles.EXTRA_VIA, true)
+                try { startActivity(it) } catch (_: Throwable) {}
+            }
+            finish()
+        }
+        if (upToDate) { launch(); return }
         Thread {
-            val err = try { Profiles.switchNow(app, pkg, id) } catch (t: Throwable) { t.toString() }
+            val res = try { Profiles.switchTo(app, pkg, id) } catch (t: Throwable) { Profiles.Switched(t.toString(), "rename") }
             runOnUiThread {
-                if (err != null) android.widget.Toast.makeText(app, T("切换失败：$err", "Switch failed: $err"), android.widget.Toast.LENGTH_LONG).show()
-                else packageManager.getLaunchIntentForPackage(pkg)?.let {
-                    it.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(Profiles.EXTRA_VIA, true)
-                    try { startActivity(it) } catch (_: Throwable) {}
-                }
-                finish()
+                if (!res.ok) android.widget.Toast.makeText(app, T("切换失败：${res.error}", "Switch failed: ${res.error}"), android.widget.Toast.LENGTH_LONG).show()
+                else launch()
             }
         }.start()
     }

@@ -121,7 +121,20 @@ class PackageAddedReceiver : BroadcastReceiver() {
         if (replaced && !keep) return
         val pending = goAsync()
         Thread {
-            try { if (keep) AutoScope.ensure(ctx, pkg) else AutoScope.addOne(ctx, pkg) } catch (_: Throwable) {} finally { pending.finish() }
+            try {
+                if (keep) AutoScope.ensure(ctx, pkg) else AutoScope.addOne(ctx, pkg)
+                // 6.0.0 (E.10): a newly scoped app also gets its Main profile, so it works at once
+                if (Profiles.safe(pkg) && Profiles.get(ctx, pkg) == null) {
+                    Profiles.put(
+                        ctx, pkg,
+                        Profiles.AppProfiles("p0", 1, listOf(Profiles.Profile("p0", T("主账号", "Main"))))
+                    )
+                    Codes.app(ctx, pkg)
+                }
+            } catch (_: Throwable) {
+            } finally {
+                pending.finish()
+            }
         }.start()
     }
 }

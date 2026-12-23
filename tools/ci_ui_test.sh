@@ -49,6 +49,13 @@ tapdesc() {
 
 # Mirage opens on the Profiles home: hero status card + profile cards, no bottom tabs
 need 'Mirage'; need 'Profiles · '; need 'text="New"'; need 'Live: '; need 'Default'; need 'How it works'
+# 6.0.0 (A): Phone locks lives in the top card on Home, not in Settings
+need 'Phone locks'; need 'Language'; need 'Time'
+# 6.0.0 (D): pull down on Home re-links; it must not crash or leave the app
+_s=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1); _w=${_s%x*}; _h=${_s#*x}
+adb shell input swipe $((_w / 2)) $((_h / 3)) $((_w / 2)) $((_h * 4 / 5)) 400
+sleep 4; alive; dump; need 'Profiles · '
+echo "OK phone locks on home + pull-to-refresh"
 if grep -q 'text="SIM"' ui.xml || grep -q 'text="Network"' ui.xml; then echo 'FAIL: bottom tabs still there'; exit 1; fi
 if grep -q 'text="+ New' ui.xml || grep -q '＋' ui.xml; then echo 'FAIL: double plus'; exit 1; fi
 echo "OK opens on profiles home"
@@ -74,7 +81,9 @@ echo "OK profile page"
 adb shell input keyevent KEYCODE_BACK; sleep 2; alive; dump; need 'Profiles · '; need '1 app'
 tapdesc 'Settings'; sleep 3; alive; dump; need 'Live status'; need 'LSPosed'; need 'SYSTEM'; need 'System-wide'
 cp ui.xml ui_set.xml; for i in 1 2 3 4 5 6 7 8; do swipeup; dump; cat ui.xml >> ui_set.xml; done; alive
-for t in 'Phone locks' 'Live monitor' 'Export' 'Import'; do grep -q "$t" ui_set.xml || { echo "FAIL: '$t' not in settings"; exit 1; }; done; echo "OK settings"
+for t in 'Live monitor' 'Export' 'Import'; do grep -q "$t" ui_set.xml || { echo "FAIL: '$t' not in settings"; exit 1; }; done
+if grep -q 'Phone locks' ui_set.xml; then echo 'FAIL: Phone locks still in Settings'; exit 1; fi
+echo "OK settings"
 adb shell input keyevent KEYCODE_BACK; sleep 2; alive; dump; need 'Profiles · '
 tapdesc 'Default'; alive; dump
 if grep -q 'Use default' ui.xml; then echo 'FAIL: per-app editor showing on profile page'; exit 1; fi
@@ -100,6 +109,9 @@ if adb root >/dev/null 2>&1 && sleep 3 && adb shell which sqlite3 >/dev/null 2>&
 else
   echo "SKIP scope tool test: no root/sqlite3 on this emulator"
 fi
+
+# 6.1.2: the four real-phone bugs need their own pass (Google G, map, live monitor).
+bash tools/ci_6_1_2.sh
 
 if adb logcat -d | grep -E "FATAL EXCEPTION|AndroidRuntime: Process: $PKG"; then echo "FAIL: crash in log"; exit 1; fi
 echo "UI test passed"

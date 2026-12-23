@@ -7,13 +7,14 @@ import io.github.libxposed.service.XposedService
 /**
  * 把模块配置同步到 LSPosed 的「远程偏好」仓库。
  *
- * 写入端（模块 App 进程）：通过 XposedService.getRemotePreferences(name) 写入；
+ * 写入端（模块 App 进程）：通过 XposedService.getRemotePreferences(name) 写入。
  * 读取端（被 Hook 的目标进程）：通过 XposedInterface.getRemotePreferences(name) 读取。
  * 两边使用同一个分组名 [SpoofSchema.PREFS]（devicespoof）。
  *
- * v1.4.0 起写入两个键：
+ * 写入三个键：
  *  - json_blob：默认配置（未单独配置的生效应用都用它，受 targets 白名单约束）
  *  - app_blobs：按应用单独配置的 JSON 对象 { 包名 -> blob }
+ *  - locks：Settings 锁（语言 / 时间）与数据保护标记，覆盖每一个配置文件
  */
 object RemotePrefs {
     private const val TAG = "DeviceSpoof"
@@ -52,13 +53,33 @@ object RemotePrefs {
         return try {
             val sp = ctx.getSharedPreferences(SpoofSchema.PREFS, Context.MODE_PRIVATE)
             locksJson = Locks.json(ctx)
+            // an install that has never saved a default profile still needs a base blob, otherwise a
+            // freshly made sandbox profile has nothing to publish against
             val blob = sp.getString(SpoofSchema.BLOB_KEY, null)
-            if (blob.isNullOrBlank()) return false
+                ?: SpoofSchema.makeBlob(emptyMap(), emptySet())
             val appBlobs = sp.getString(SpoofSchema.APP_BLOBS_KEY, "{}") ?: "{}"
             publish(blob, appBlobs)
         } catch (t: Throwable) {
             Log.w(TAG, "publishFromLocal failed", t)
             false
         }
+    }
+
+    /**
+     * Blocking: the LSPosed service binds a moment after a cold start / soft restart, so a switch that
+     * publishes immediately would leave the app reading the old identity. Retries for ~3 s.
+     * Call off the main thread. False = the new identity was NOT published.
+     */
+    fun publishFromLocalRetry(ctx: Context, tries: Int = 30): Boolean {
+        for (i in 0 until tries) {
+            if (publishFromLocal(ctx)) return true
+            try {
+                Thread.sleep(100)
+            } catch (_: InterruptedException) {
+                return false
+            }
+        }
+        Log.w(TAG, "publishFromLocalRetry gave up after $tries tries")
+        return false
     }
 }

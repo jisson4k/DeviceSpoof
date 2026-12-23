@@ -140,10 +140,23 @@ object Status {
     }
 }
 
-/** Mirage app: monitor events after [since]; null when system_server isn't answering. */
-fun Status.readEvents(cr: ContentResolver, since: Long): JSONObject? = try {
-    val raw = android.provider.Settings.Global.getString(cr, EVENTS_READ + since + ":" + System.nanoTime())
-    if (raw.isNullOrEmpty()) null else JSONObject(raw).takeIf { it.optBoolean("server") }
-} catch (_: Throwable) {
-    null
+/**
+ * Mirage app: monitor events after [since].
+ *
+ * 6.1.2: the ring lives in this app (MonitorStore, fed by ConfigProvider "monitor_event"), so the
+ * monitor works without the System framework hook in scope. The Settings channel stays as a fallback.
+ */
+fun Status.readEvents(cr: ContentResolver, since: Long): JSONObject? {
+    val app = try {
+        Class.forName("android.app.ActivityThread").getMethod("currentApplication").invoke(null) as? android.app.Application
+    } catch (_: Throwable) {
+        null
+    }
+    if (app != null) return MonitorStore.readSince(app, since)
+    return try {
+        val raw = android.provider.Settings.Global.getString(cr, EVENTS_READ + since + ":" + System.nanoTime())
+        if (raw.isNullOrEmpty()) null else JSONObject(raw).takeIf { it.optBoolean("server") }
+    } catch (_: Throwable) {
+        null
+    }
 }

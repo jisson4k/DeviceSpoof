@@ -46,6 +46,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -66,6 +68,16 @@ private class ComposeGpsBridge(private val onPick: (Double, Double) -> Unit) {
     @JavascriptInterface
     fun onPick(lat: Double, lon: Double) {
         main.post { onPick(lat, lon) }
+    }
+
+    /**
+     * 6.1.2: map diagnostics (size, land polygons drawn, land pixels in the canvas, JS errors) go to
+     * Logcat tag "MirageMap". [landPx] is counted from the canvas bitmap, so it is proof even when a
+     * screenshot cannot see a hardware-composited canvas.
+     */
+    @JavascriptInterface
+    fun onStats(w: Int, h: Int, polys: Int, land: Int, errors: String, landPx: Int) {
+        android.util.Log.i("MirageMap", "w=$w h=$h polys=$polys land=$land landpx=$landPx errors=[$errors]")
     }
 }
 
@@ -89,10 +101,19 @@ fun MapPickerScreen(
 
     val webView = remember {
         WebView(context).apply {
-            setBackgroundColor(android.graphics.Color.parseColor("#1A1D24"))
+            setBackgroundColor(android.graphics.Color.parseColor("#12202E"))
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
-            settings.cacheMode = WebSettings.LOAD_DEFAULT
+            settings.cacheMode = WebSettings.LOAD_NO_CACHE
+            // 6.1.0 (C): the map is fully offline (assets/map.html + assets/worldmap.js).
+            // File access on, every network load blocked: the map can never ask for a tile.
+            settings.allowFileAccess = true
+            settings.allowContentAccess = true
+            settings.blockNetworkLoads = true
+            settings.loadWithOverviewMode = true
+            settings.useWideViewPort = true
+            settings.builtInZoomControls = false
+            settings.displayZoomControls = false
         }
     }
 
@@ -106,13 +127,25 @@ fun MapPickerScreen(
         webView.webViewClient = object : WebViewClient() {
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
-                val safeLat = if (initialLat in -85.0..85.0) initialLat else 35.0
-                val safeLon = if (initialLon in -180.0..180.0) initialLon else 105.0
-                val zoom = if (initialLat in -80.0..80.0) 11 else 4
-                view?.evaluateJavascript(
-                    "window.setPoint && window.setPoint(${fmt(safeLat)}, ${fmt(safeLon)}, $zoom, true);",
-                    null
-                )
+                // 6.1.2: the WebView may finish loading before Compose has given it a real height.
+                // Draw now, then again once the layout is done.
+                val paint = Runnable {
+                    // No usable point yet (0,0 means "empty" in the per-app editor): show the whole
+                    // offline world map instead of a marker in the Gulf of Guinea.
+                    val hasPoint = initialLat in -90.0..90.0 && initialLon in -180.0..180.0 &&
+                        (initialLat != 0.0 || initialLon != 0.0)
+                    if (hasPoint) {
+                        view?.evaluateJavascript(
+                            "window.redraw && window.redraw(); window.setPoint && window.setPoint(${fmt(initialLat)}, ${fmt(initialLon)}, 0, true);",
+                            null
+                        )
+                    } else {
+                        view?.evaluateJavascript("window.redraw && window.redraw(); window.fitWorld && window.fitWorld();", null)
+                    }
+                }
+                paint.run()
+                view?.postDelayed(paint, 400)
+                view?.postDelayed(paint, 1200)
             }
         }
         webView.loadUrl("file:///android_asset/map.html")
@@ -138,7 +171,7 @@ fun MapPickerScreen(
     }
 
     Column(modifier = Modifier.fillMaxSize().background(sem.canvas)) {
-        MirageTopAppBar(title = T("GPS 地图选点", "GPS map picker"), onBack = onBack)
+        MirageTopAppBar(title = T("GPS 地图选点（离线）", "GPS map picker (offline)"), onBack = onBack)
 
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             Column(
@@ -210,15 +243,19 @@ fun MapPickerScreen(
                     }
                 }
 
-                // Embedded Leaflet map (same asset & bridge as MainActivity.kt)
+                // Offline world map (canvas, assets/map.html; no tiles, no network)
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
+                        // 6.1.2: never collapse to 0 px; a 0-height WebView draws nothing.
+                        .heightIn(min = 280.dp)
                         .clip(RoundedCornerShape(20.dp))
+                        .semantics { contentDescription = "Offline map" }
                 ) {
                     AndroidView(
                         factory = { webView },
+                        update = { it.post { it.evaluateJavascript("window.redraw && window.redraw();", null) } },
                         modifier = Modifier.fillMaxSize()
                     )
                 }
@@ -256,8 +293,8 @@ fun MapPickerScreen(
                 } else {
                     Text(
                         text = T(
-                            "点击地图或拖动标记选点；无网时仍可选点与搜索离线地名。",
-                            "Tap the map or drag the marker. Tiles need internet; picking & search work offline."
+                            "离线地图：点地图选点，拖动平移，+ / − 缩放。不需要网络。",
+                            "Offline map: tap to pick a point, drag to pan, + / − to zoom. No network needed."
                         ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant

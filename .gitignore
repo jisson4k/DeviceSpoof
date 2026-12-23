@@ -10,4 +10,6 @@
 local.properties
 app/build
 app/src/main/res/drawable/logo_*.xml
+# 6.1.2: the 4-color Google G is shipped, not generated
+!app/src/main/res/drawable/logo_google.xml
 app/src/main/res/drawable/ic_m_*.xml

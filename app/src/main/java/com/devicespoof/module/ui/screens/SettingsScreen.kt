@@ -98,6 +98,7 @@ fun SettingsScreen(
     onToggleSystemWide: (Boolean) -> Unit,
     onToggleAutoScope: (Boolean) -> Unit,
     onOpenExcludes: () -> Unit,
+    onSetMonitorActive: (Boolean) -> Unit,
     onToggleMonitorPause: () -> Unit,
     onClearMonitor: () -> Unit,
     onSetMonitorFilter: (String?) -> Unit,
@@ -122,7 +123,12 @@ fun SettingsScreen(
         onDispose { onStopPolling() }
     }
 
-    var monitorOpen by remember { mutableStateOf(true) }
+    // 6.1.0: the live monitor is off by default and runs only while this section is open
+    var monitorOpen by remember { mutableStateOf(false) }
+    DisposableEffect(monitorOpen) {
+        if (monitorOpen) onSetMonitorActive(true)
+        onDispose { if (monitorOpen) onSetMonitorActive(false) }
+    }
     var beatDetail by remember { mutableStateOf<Pair<String, JSONObject>?>(null) }
     var showExportDialog by remember { mutableStateOf(false) }
     var unlockPick by remember { mutableStateOf<String?>(null) }
@@ -375,51 +381,7 @@ fun SettingsScreen(
                     }
                 }
 
-                // 27e: Phone locks — Language and Time fixed for the whole phone, over every profile
-                item(key = "locks_card") {
-                    MirageCard(padding = 16.dp) {
-                        Text(T("手机锁定", "Phone locks"), style = MaterialTheme.typography.titleSmall)
-                        Spacer(Modifier.height(8.dp))
-                        listOf(
-                            Triple("loc", T("语言", "Language"), state.lockLocOn to state.lockLoc),
-                            Triple("tz", T("时间", "Time"), state.lockTzOn to state.lockTz)
-                        ).forEach { (kind, label, st) ->
-                            val (on, value) = st
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { lockPicker = kind }
-                                    .padding(vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(label, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold))
-                                    Text(
-                                        text = value.ifEmpty { T("点按选择", "Tap to pick") },
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                MirageSwitch(
-                                    checked = on,
-                                    onCheckedChange = { c ->
-                                        if (c && value.isEmpty()) lockPicker = kind
-                                        else if (kind == "tz") onSetTimeLock(c, value) else onSetLanguageLock(c, value)
-                                    },
-                                    description = label
-                                )
-                            }
-                        }
-                        if (state.dataGuard) {
-                            Spacer(Modifier.height(6.dp))
-                            Text(
-                                T("数据保护已开：移动数据走真实网络", "Data guard on: mobile data uses the real network"),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = sem.warn
-                            )
-                        }
-                    }
-                }
+                // 6.0.0 (A): the Phone locks card moved to the top card on Home
 
                 // Collapsible Live Monitor
                 item(key = "live_monitor") {
@@ -434,6 +396,11 @@ fun SettingsScreen(
                                 Text(T("实时监控", "Live monitor"), style = MaterialTheme.typography.titleSmall)
                                 Text(
                                     T("应用读取了什么，Mirage 给了什么", "What each app read, and what Mirage gave it"),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    T("只在打开这一段时记录（默认关闭，省电降温）", "Records only while this section is open (off by default, cooler)"),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -763,36 +730,6 @@ fun SettingsScreen(
             text = { Text(msg) },
             confirmButton = { TextButton(onClick = onDismissImportResult) { Text("OK") } }
         )
-    }
-
-    // 27e lock pickers: one row per country (its language or its time zone)
-    lockPicker?.let { kind ->
-        MirageBottomSheet(
-            title = if (kind == "tz") T("锁定时间", "Lock time") else T("锁定语言", "Lock language"),
-            onDismiss = { lockPicker = null }
-        ) {
-            val rows = remember(kind) {
-                com.devicespoof.module.Presets.countries
-                    .map { c -> c.label to (if (kind == "tz") c.timezone else c.locale) }
-                    .filter { it.second.isNotEmpty() }
-                    .distinctBy { it.second }
-                    .sortedBy { it.first }
-            }
-            androidx.compose.foundation.lazy.LazyColumn(modifier = Modifier.heightIn(max = 520.dp)) {
-                items(rows.size) { i ->
-                    val (lbl, v) = rows[i]
-                    val cur = if (kind == "tz") state.lockTz else state.lockLoc
-                    SheetActionRow(
-                        icon = if (cur == v) Icons.Rounded.CheckCircle else Icons.Rounded.Language,
-                        label = "$lbl · $v",
-                        onClick = {
-                            lockPicker = null
-                            if (kind == "tz") onSetTimeLock(true, v) else onSetLanguageLock(true, v)
-                        }
-                    )
-                }
-            }
-        }
     }
 
     // Language sheet
