@@ -87,8 +87,10 @@ jobs:
       - name: Brand logos (Simple Icons, CC0)
         run: bash tools/gen_logos.sh
 
+      # The Gradle home cache is restored between runs and can hold a negative answer for a plugin
+      # published minutes ago. --refresh-dependencies makes Gradle ask the repositories again.
       - name: Unit tests
-        run: gradle testDebugUnitTest --stacktrace --no-daemon
+        run: gradle testDebugUnitTest --refresh-dependencies --stacktrace --no-daemon
 
       - name: Build debug APK
         run: gradle assembleDebug --stacktrace --no-daemon
