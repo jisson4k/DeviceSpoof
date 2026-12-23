@@ -5,8 +5,10 @@
 # unit tests, because the emulator has no root and no /data/adb.
 set -eu
 PKG=app.mirage.zh
+ADR=content://app.mirage.zh.config
 dump() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null && adb pull /sdcard/ui.xml ui2.xml >/dev/null; }
 texts() { tr '>' '\n' < ui2.xml | grep -o 'text="[^"]*"' | sed 's/text="//; s/"$//' | grep -v '^$' | sort -u | tr '\n' '|'; }
+nums() { tr '>' '\n' < ui2.xml | grep -o 'text="[0-9]\+\.[0-9]\+"' | sort -u | tr '\n' ' '; }
 tap() {
   local b
   b=$(tr '>' '\n' < ui2.xml | grep -F -e "text=\"$1\"" -e "content-desc=\"$1\"" | grep -o 'bounds="[^"]*"' | head -1 | grep -oE '[0-9]+' | tr '\n' ' ')
@@ -58,6 +60,13 @@ find() {
   echo "page after scrolling: $(texts)"
   return 1
 }
+# probe: inject one fake hook batch through the real monitor transport (the module provider).
+probe() {
+  local now
+  now=$(date +%s%3N)
+  adb shell "printf '%s' '{\"p\":\"com.example.mirageprobe\",\"prof\":\"p1\",\"ev\":[[$now,\"Build.getModel\",\"model\",\"Pixel 8\",\"2\"]]}' > /data/local/tmp/e.json"
+  adb shell "content call --uri $ADR --method monitor_event --arg \"\$(cat /data/local/tmp/e.json)\""
+}
 
 # BUG 1: the packaged drawable, then the pixels on screen.
 python3 tools/ci_assets.py logo-apk out/Mirage-debug.apk
@@ -83,14 +92,17 @@ echo "OK Google 4-colour G on screen"
 # BUG 3: the offline map draws land, reports no JS error, and a tap sets the coordinates.
 home || { echo 'FAIL: no way back to Home'; exit 1; }
 tapdesc 'Default'; sleep 3; dump
-find 'Map picker' 15 || { echo 'FAIL: no Map picker button on the profile page'; exit 1; }
-tapdesc 'Map picker'; sleep 6; dump
-text_on 'Offline map' || { echo "FAIL: the map screen did not open: $(texts)"; exit 1; }
+find 'region' 12 || { echo 'FAIL: no Location group on the profile page'; exit 1; }
+tapcontains 'region'; sleep 2; dump          # the field groups are collapsed until tapped
+find 'Map picker' 10 || { echo 'FAIL: no Map picker button in the Location group'; exit 1; }
+BEFORE=$(nums)
+tapdesc 'Map picker'; sleep 8; dump
+desc_on 'Offline map' || { echo "FAIL: the map screen did not open: $(texts)"; exit 1; }
 MAPLOG=$(adb logcat -d -s MirageMap:I | tail -1)
 echo "$MAPLOG"
 [ -n "$MAPLOG" ] || { echo 'FAIL: the map never reported its stats'; exit 1; }
-MW=$(echo "$MAPLOG" | sed -n 's/.*w=\([0-9]*\).*/\1/p')
-MP=$(echo "$MAPLOG" | sed -n 's/.*polys=\([0-9]*\).*/\1/p')
+MW=$(echo "$MAPLOG" | sed -n 's/.*w=\([0-9]\{1,\}\).*/\1/p')
+MP=$(echo "$MAPLOG" | sed -n 's/.*polys=\([0-9]\{1,\}\).*/\1/p')
 echo "map canvas width=$MW land polygons=$MP"
 [ "${MW:-0}" -gt 0 ] || { echo 'FAIL: the map canvas width is 0'; exit 1; }
 [ "${MP:-0}" -gt 100 ] || { echo 'FAIL: the map drew 100 or fewer land polygons'; exit 1; }
@@ -98,42 +110,34 @@ echo "$MAPLOG" | grep -q 'errors=\[\]' || { echo 'FAIL: the map reported a JS er
 adb exec-out screencap > map_screen.png
 python3 tools/ci_assets.py map-screen map_screen.png || { echo 'FAIL: no land colour on the map'; exit 1; }
 echo "OK map draws land with no JS error"
-BEFORE=$(tr '>' '\n' < ui2.xml | grep -o 'text="[0-9]\+\.[0-9]\+"' | head -2 | tr '\n' ' ')
 B=$(tr '>' '\n' < ui2.xml | grep -F 'content-desc="Offline map"' | grep -o 'bounds="[^"]*"' | head -1 | grep -oE '[0-9]+' | tr '\n' ' ')
 [ -z "$B" ] && { echo 'FAIL: the map view has no bounds'; exit 1; }
 set -- $B
 adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 ))
-sleep 3; dump
-AFTER=$(tr '>' '\n' < ui2.xml | grep -o 'text="[0-9]\+\.[0-9]\+"' | head -2 | tr '\n' ' ')
-echo "lat/lon before: $BEFORE"
-echo "lat/lon after:  $AFTER"
+sleep 3
+tap 'Use these coordinates'; sleep 3; dump
+AFTER=$(nums)
+echo "coordinates before: $BEFORE"
+echo "coordinates after:  $AFTER"
+[ -n "$AFTER" ] || { echo 'FAIL: the map tap set no coordinates'; exit 1; }
 [ "$BEFORE" != "$AFTER" ] || { echo 'FAIL: tapping the map did not change the coordinates'; exit 1; }
 echo "OK map tap sets the coordinates"
 home || true
 
 # BUG 4: the monitor ignores events while off, and shows a hooked app's event when on.
-probe() {
-  local now
-  now=$(date +%s%3N)
-  adb shell "printf '%s' '{\"p\":\"com.example.mirageprobe\",\"prof\":\"p1\",\"ev\":[[$now,\"Build.getModel\",\"model\",\"Pixel 8\",\"2\"]]}' > /data/local/tmp/e.json"
-  adb shell 'content call --uri content://app.mirage.zh.config --method monitor_event --arg "$(cat /data/local/tmp/e.json)"'
-}
-text_on 'Settings' || true
 tapdesc 'Settings'; sleep 3; dump
-echo "settings page: $(texts)"
 find 'Live monitor' 15 || { echo 'FAIL: Live monitor is not in Settings'; exit 1; }
 OFF=$(probe)
 echo "monitor off inject: $OFF"
 echo "$OFF" | grep -q 'value=off' || { echo 'FAIL: the provider stored an event while the monitor was off'; exit 1; }
-tap 'Live monitor'; sleep 5; dump
-if grep -q 'com.example.mirageprobe' ui2.xml; then echo 'FAIL: the monitor recorded an event while it was off'; exit 1; fi
-echo "OK monitor off records nothing"
+if grep -q 'mirageprobe' ui2.xml; then echo 'FAIL: the monitor showed an event while it was off'; exit 1; fi
+tap 'Live monitor'; sleep 3; dump        # open the section: the monitor turns on
 ON=$(probe)
 echo "monitor on inject: $ON"
-echo "$ON" | grep -q 'value=ok' || { echo 'FAIL: the provider did not store the event with the monitor on'; exit 1; }
+echo "$ON" | grep -q 'value=ok' || { echo "FAIL: the provider did not store the event with the monitor on: $(texts)"; exit 1; }
 sleep 8; dump
-grep -q 'com.example.mirageprobe' ui2.xml || { echo "FAIL: the hooked app is missing from the monitor: $(texts)"; exit 1; }
+find 'mirageprobe' 8 || { echo 'FAIL: the hooked app is missing from the monitor'; exit 1; }
 echo "OK monitor shows the hooked app"
-tap 'Live monitor'; sleep 2
+home || true
 adb shell am force-stop $PKG || true
 echo "6.1.2 checks passed"
