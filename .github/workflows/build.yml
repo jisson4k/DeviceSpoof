@@ -12,7 +12,7 @@ permissions:
 
 env:
   DH_REPO: https://github.com/cyberknight777/dragonheart_kernel_motorola_cancunf.git
-  DH_SHA: b61eab4add71
+  DH_SHA: b61eab4add71f2256ae59cbbc0eb51cbfd079343
   CLANG_URL: https://github.com/LineageOS/android_prebuilts_clang_kernel_linux-x86_clang-r416183b/archive/refs/heads/lineage-20.0.tar.gz
   WANT_RELEASE: 5.10.240-DragonHeart
   WANT_VERMAGIC: 5.10.240-DragonHeart SMP preempt mod_unload modversions aarch64
@@ -45,8 +45,15 @@ jobs:
         run: |
           git init -q dh && cd dh
           git remote add origin "$DH_REPO"
-          git fetch -q --depth 60 origin android12-5.10
-          git checkout -q "$(git rev-parse --verify "${DH_SHA}^{commit}")"
+          # Fetch the pinned commit itself. A shallow branch fetch is not enough:
+          # the commit is not within the first 60 of the branch tip.
+          if ! git fetch -q --depth 1 origin "$DH_SHA"; then
+            echo "shallow fetch by SHA failed, fetching all branches"
+            git fetch -q --tags origin '+refs/heads/*:refs/remotes/origin/*'
+          fi
+          git checkout -q "$DH_SHA"
+          git rev-parse HEAD
+          test "$(git rev-parse HEAD)" = "$DH_SHA"
           git log -1 --format='%H %cd %s'
 
       - name: Configure with the source dragonheart_defconfig (never /proc/config.gz)
