@@ -4,8 +4,10 @@
 # live monitor (off records nothing, on shows a hooked app). The time zone script is checked by the
 # unit tests, because the emulator has no root and no /data/adb.
 set -eu
-PKG=app.mirage.zh
-ADR=content://app.mirage.zh.config
+# Stock edition: app.mirage.zh. KM edition: app.mirage.zh.km. Use the one that is installed.
+PKG=$(adb shell pm list packages | tr -d '\r' | grep -E '^package:app\.mirage\.zh(\.km)?$' | head -1 | cut -d: -f2 || true)
+[ -n "$PKG" ] || { echo 'FAIL: Mirage (app.mirage.zh or app.mirage.zh.km) is not installed'; exit 1; }
+ADR=content://$PKG.config
 dump() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null && adb pull /sdcard/ui.xml ui2.xml >/dev/null; }
 texts() { tr '>' '\n' < ui2.xml | grep -o 'text="[^"]*"' | sed 's/text="//; s/"$//' | grep -v '^$' | sort -u | tr '\n' '|'; }
 nums() { tr '>' '\n' < ui2.xml | grep -o 'text="[0-9]\+\.[0-9]\+"' | sort -u | tr '\n' ' '; }
