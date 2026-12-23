@@ -16,7 +16,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -190,7 +189,7 @@ fun pluralFieldsFaked(n: Int): String =
  * Manufacturer brand logo tile (R4):
  * - Uses ic_brand_<slug> VectorDrawable for path-based SVGs.
  * - Draws text-only wordmarks cleanly with Compose Text.
- * - Apple sits on #000000 with subtle white ring; Google 4-color G sits on #FFFFFF.
+ * - Apple sits on #000000 with subtle white ring; the Google 4-color G sits on #FFFFFF.
  */
 @Composable
 fun BrandLogoTile(
@@ -259,9 +258,9 @@ fun BrandLogoTile(
                     painter = painterResource(drawRes),
                     contentDescription = null,
                     contentScale = ContentScale.Fit,
-                    // 6.1.1: CI logos are white vectors. Google's tile is white, so its G was
-                    // white-on-white (invisible). Tint it Google blue on that one tile.
-                    colorFilter = if (slug == "google") ColorFilter.tint(Color(0xFF4285F4)) else null,
+                    // 6.1.2: no tint at all. ic_brand_google.xml / logo_google.xml carry the official
+                    // 4-color G (blue, red, yellow, green), one path per segment.
+                    colorFilter = null,
                     modifier = Modifier
                         .size(size)
                         .padding(pad)
