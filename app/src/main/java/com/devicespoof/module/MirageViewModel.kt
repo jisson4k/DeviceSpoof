@@ -711,9 +711,9 @@ class MirageViewModel(application: Application) : AndroidViewModel(application) 
         val tz = lockTz ?: out.defaultFieldMap["timezone"]
         if (out.carrierChanged && out.systemWide && out.masterOn) startDataGuard()
         viewModelScope.launch(Dispatchers.IO) {
-            // Kernel layer: the same model/serial/fingerprint as RootProps, or `off` when Mirage is off.
+            // Kernel layer is system-wide, so it follows RootProps exactly: same map when system-wide + on, else `off`.
             // Absent module, no root or a refused write leaves LSPosed spoofing as it is.
-            val kernel = KmBridge.sync(if (out.masterOn) out.defaultFieldMap else null)
+            val kernel = KmBridge.sync(if (out.systemWide && out.masterOn) out.defaultFieldMap else null)
             withContext(Dispatchers.Main) { _state.update { it.copy(kernel = kernel) } }
             val tzErr = try {
                 SysTime.sync(getApplication(), tzOn, tz)
