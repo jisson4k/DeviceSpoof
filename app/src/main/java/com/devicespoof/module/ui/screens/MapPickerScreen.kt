@@ -46,6 +46,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -66,6 +68,12 @@ private class ComposeGpsBridge(private val onPick: (Double, Double) -> Unit) {
     @JavascriptInterface
     fun onPick(lat: Double, lon: Double) {
         main.post { onPick(lat, lon) }
+    }
+
+    /** 6.1.2: map diagnostics (size, land polygons drawn, JS errors) go to Logcat tag "MirageMap". */
+    @JavascriptInterface
+    fun onStats(w: Int, h: Int, polys: Int, land: Int, errors: String) {
+        android.util.Log.i("MirageMap", "w=$w h=$h polys=$polys land=$land errors=[$errors]")
     }
 }
 
@@ -89,7 +97,7 @@ fun MapPickerScreen(
 
     val webView = remember {
         WebView(context).apply {
-            setBackgroundColor(android.graphics.Color.parseColor("#1A1D24"))
+            setBackgroundColor(android.graphics.Color.parseColor("#12202E"))
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.cacheMode = WebSettings.LOAD_NO_CACHE
@@ -115,18 +123,25 @@ fun MapPickerScreen(
         webView.webViewClient = object : WebViewClient() {
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
-                // No usable point yet (0,0 means "empty" in the per-app editor): show the whole
-                // offline world map instead of a marker in the Gulf of Guinea.
-                val hasPoint = initialLat in -90.0..90.0 && initialLon in -180.0..180.0 &&
-                    (initialLat != 0.0 || initialLon != 0.0)
-                if (hasPoint) {
-                    view?.evaluateJavascript(
-                        "window.setPoint && window.setPoint(${fmt(initialLat)}, ${fmt(initialLon)}, 0, true);",
-                        null
-                    )
-                } else {
-                    view?.evaluateJavascript("window.fitWorld && window.fitWorld();", null)
+                // 6.1.2: the WebView may finish loading before Compose has given it a real height.
+                // Draw now, then again once the layout is done.
+                val paint = Runnable {
+                    // No usable point yet (0,0 means "empty" in the per-app editor): show the whole
+                    // offline world map instead of a marker in the Gulf of Guinea.
+                    val hasPoint = initialLat in -90.0..90.0 && initialLon in -180.0..180.0 &&
+                        (initialLat != 0.0 || initialLon != 0.0)
+                    if (hasPoint) {
+                        view?.evaluateJavascript(
+                            "window.redraw && window.redraw(); window.setPoint && window.setPoint(${fmt(initialLat)}, ${fmt(initialLon)}, 0, true);",
+                            null
+                        )
+                    } else {
+                        view?.evaluateJavascript("window.redraw && window.redraw(); window.fitWorld && window.fitWorld();", null)
+                    }
                 }
+                paint.run()
+                view?.postDelayed(paint, 400)
+                view?.postDelayed(paint, 1200)
             }
         }
         webView.loadUrl("file:///android_asset/map.html")
@@ -229,10 +244,14 @@ fun MapPickerScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
+                        // 6.1.2: never collapse to 0 px; a 0-height WebView draws nothing.
+                        .heightIn(min = 280.dp)
                         .clip(RoundedCornerShape(20.dp))
+                        .semantics { contentDescription = "Offline map" }
                 ) {
                     AndroidView(
                         factory = { webView },
+                        update = { it.post { it.evaluateJavascript("window.redraw && window.redraw();", null) } },
                         modifier = Modifier.fillMaxSize()
                     )
                 }
