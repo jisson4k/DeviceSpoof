@@ -110,5 +110,8 @@ else
   echo "SKIP scope tool test: no root/sqlite3 on this emulator"
 fi
 
+# 6.1.2: the four real-phone bugs need their own pass (Google G, map, live monitor).
+bash tools/ci_6_1_2.sh
+
 if adb logcat -d | grep -E "FATAL EXCEPTION|AndroidRuntime: Process: $PKG"; then echo "FAIL: crash in log"; exit 1; fi
 echo "UI test passed"
