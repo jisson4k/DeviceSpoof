@@ -2,7 +2,18 @@
 # Emulator UI test, run by GitHub Actions only. Opens Mirage, walks every bottom tab, opens the
 # model picker and the target-apps picker, checks the expected screens and that nothing crashed.
 set -eu
-PKG=app.mirage.zh
+PKG=app.mirage.zh.km
+# A failure must be readable from the Actions UI: turn it into a check annotation
+# (the job log is long; the annotation is not).
+STEP=start
+onerr() {
+  rc=$?
+  [ "$rc" -eq 0 ] && return 0
+  echo "::error::UI test failed (rc=$rc) at step: $STEP"
+  adb shell pidof $PKG >/dev/null || echo "::error::Mirage is not running"
+  adb logcat -d 2>/dev/null | grep -A20 'FATAL EXCEPTION' | head -40 || true
+}
+trap onerr EXIT
 dump() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null && adb pull /sdcard/ui.xml ui.xml >/dev/null; }
 # tap the centre of the node whose text or content-desc is exactly $1
 tap() {
@@ -29,12 +40,18 @@ swipeup() {
   adb shell input swipe $((w / 2)) $((h * 3 / 4)) $((w / 2)) $((h / 4)) 300
   sleep 1
 }
-need() { grep -q "$1" ui.xml || { echo "FAIL: '$1' not on screen"; cat ui.xml | head -c 3000; exit 1; }; }
-alive() { adb shell pidof $PKG >/dev/null || { echo "FAIL: Mirage died"; adb logcat -d | grep -A30 "FATAL EXCEPTION" | head -60; exit 1; }; }
+need() { grep -q "$1" ui.xml || { echo "FAIL: '$1' not on screen"; echo "::error::step $STEP: '$1' not on screen"; cat ui.xml | head -c 3000; exit 1; }; }
+alive() { adb shell pidof $PKG >/dev/null || { echo "FAIL: Mirage died"; echo "::error::step $STEP: Mirage died"; adb logcat -d | grep -A30 "FATAL EXCEPTION" | head -60; exit 1; }; }
 
-adb install -r out/Mirage-debug.apk
+STEP=install
+if ! adb install -r out/Mirage-debug.apk > ui_install.log 2>&1; then
+  cat ui_install.log
+  echo "::error::adb install failed: $(tr '\n' ' ' < ui_install.log | tail -c 400)"
+  exit 1
+fi
+STEP=launch
 adb logcat -c
-adb shell am start -W -n $PKG/com.devicespoof.module.MainActivity
+adb shell am start -W -n $PKG/com.devicespoof.module.MainActivity >> ui.log 2>&1 || { echo "::error::am start failed"; exit 1; }
 sleep 8
 alive; dump
 # tap the centre of the first node whose content-desc starts with $1
@@ -47,8 +64,27 @@ tapdesc() {
   sleep 2
 }
 
+STEP=first-screen
 # Mirage opens on the Profiles home: hero status card + profile cards, no bottom tabs
 need 'Mirage'; need 'Profiles · '; need 'text="New"'; need 'Live: '; need 'Default'; need 'How it works'
+# 6.0.0 (A): Phone locks lives in the top card on Home, not in Settings
+need 'Phone locks'; need 'Language'; need 'Time'
+STEP=phone-locks
+# 6.0.0 (D): pull down on Home re-links; it must not crash or leave the app
+_s=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1); _w=${_s%x*}; _h=${_s#*x}
+adb shell input swipe $((_w / 2)) $((_h / 3)) $((_w / 2)) $((_h * 4 / 5)) 400
+sleep 4; alive; dump; need 'Profiles · '
+echo "OK phone locks on home + pull-to-refresh"
+# KM edition: the Kernel spoof card is there even with no mirage_km module (greyed, LSPosed-only)
+STEP=kernel-card
+# the kernel card is the last item on Home: scroll to the bottom, check it, scroll back
+for _i in 1 2 3 4 5 6; do swipeup; dump; grep -q 'Kernel spoof' ui.xml && break; done
+need 'Kernel spoof'; need 'LSPosed only'; need 'mirage_km'; alive
+echo "OK kernel card degrades without the module"
+for _i in 1 2 3 4 5 6; do
+  adb shell input swipe $((_w / 2)) $((_h / 4)) $((_w / 2)) $((_h * 3 / 4)) 200; sleep 1
+done
+dump; need 'Profiles · '
 if grep -q 'text="SIM"' ui.xml || grep -q 'text="Network"' ui.xml; then echo 'FAIL: bottom tabs still there'; exit 1; fi
 if grep -q 'text="+ New' ui.xml || grep -q '＋' ui.xml; then echo 'FAIL: double plus'; exit 1; fi
 echo "OK opens on profiles home"
@@ -74,7 +110,9 @@ echo "OK profile page"
 adb shell input keyevent KEYCODE_BACK; sleep 2; alive; dump; need 'Profiles · '; need '1 app'
 tapdesc 'Settings'; sleep 3; alive; dump; need 'Live status'; need 'LSPosed'; need 'SYSTEM'; need 'System-wide'
 cp ui.xml ui_set.xml; for i in 1 2 3 4 5 6 7 8; do swipeup; dump; cat ui.xml >> ui_set.xml; done; alive
-for t in 'Phone locks' 'Live monitor' 'Export' 'Import'; do grep -q "$t" ui_set.xml || { echo "FAIL: '$t' not in settings"; exit 1; }; done; echo "OK settings"
+for t in 'Live monitor' 'Export' 'Import'; do grep -q "$t" ui_set.xml || { echo "FAIL: '$t' not in settings"; exit 1; }; done
+if grep -q 'Phone locks' ui_set.xml; then echo 'FAIL: Phone locks still in Settings'; exit 1; fi
+echo "OK settings"
 adb shell input keyevent KEYCODE_BACK; sleep 2; alive; dump; need 'Profiles · '
 tapdesc 'Default'; alive; dump
 if grep -q 'Use default' ui.xml; then echo 'FAIL: per-app editor showing on profile page'; exit 1; fi
@@ -100,6 +138,9 @@ if adb root >/dev/null 2>&1 && sleep 3 && adb shell which sqlite3 >/dev/null 2>&
 else
   echo "SKIP scope tool test: no root/sqlite3 on this emulator"
 fi
+
+# 6.1.2: the four real-phone bugs need their own pass (Google G, map, live monitor).
+bash tools/ci_6_1_2.sh
 
 if adb logcat -d | grep -E "FATAL EXCEPTION|AndroidRuntime: Process: $PKG"; then echo "FAIL: crash in log"; exit 1; fi
 echo "UI test passed"

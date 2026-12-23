@@ -189,7 +189,7 @@ fun pluralFieldsFaked(n: Int): String =
  * Manufacturer brand logo tile (R4):
  * - Uses ic_brand_<slug> VectorDrawable for path-based SVGs.
  * - Draws text-only wordmarks cleanly with Compose Text.
- * - Apple sits on #000000 with subtle white ring; Google 4-color G sits on #FFFFFF.
+ * - Apple sits on #000000 with subtle white ring; the Google 4-color G sits on #FFFFFF.
  */
 @Composable
 fun BrandLogoTile(
@@ -202,10 +202,15 @@ fun BrandLogoTile(
     val slug = remember(brand, groupName) { brandSlug(brand, groupName) }
     val bg = remember(brand, groupName) { brandTileColor(brand, groupName) }
     val wordmark = remember(slug) { slug?.let { WORDMARKS[it] } }
+    // CI writes logo_<slug>.xml; older builds shipped ic_brand_<slug>.xml. Accept both, so a change
+    // in the generator's file name can never drop the logos back to first-letter tiles.
     val drawRes = remember(slug) {
-        if (slug != null && wordmark == null) {
-            context.resources.getIdentifier("ic_brand_$slug", "drawable", context.packageName)
-        } else 0
+        if (slug == null || wordmark != null) 0 else {
+            val res = context.resources
+            res.getIdentifier("ic_brand_$slug", "drawable", context.packageName)
+                .takeIf { it != 0 }
+                ?: res.getIdentifier("logo_$slug", "drawable", context.packageName)
+        }
     }
     val radius = (size.value * 0.29f).roundToInt().dp
     val shape = RoundedCornerShape(radius)
@@ -253,6 +258,9 @@ fun BrandLogoTile(
                     painter = painterResource(drawRes),
                     contentDescription = null,
                     contentScale = ContentScale.Fit,
+                    // 6.1.2: no tint at all. ic_brand_google.xml / logo_google.xml carry the official
+                    // 4-color G (blue, red, yellow, green), one path per segment.
+                    colorFilter = null,
                     modifier = Modifier
                         .size(size)
                         .padding(pad)

@@ -11,7 +11,7 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
-        <provider android:authorities="app.mirage.zh.config" />
+        <provider android:authorities="${applicationId}.config" />
     </queries>
 
     <application
@@ -58,7 +58,7 @@
         <!-- 配置读取通道：被 Hook 的应用通过它拿到模块保存的伪装配置 -->
         <provider
             android:name=".ConfigProvider"
-            android:authorities="app.mirage.zh.config"
+            android:authorities="${applicationId}.config"
             android:exported="true" />
     </application>
 

@@ -1,3 +1,9 @@
+id=app.mirage.zh.km
+name=Mirage KM
+version=6.1.1-km
+versionCode=43
+author=jisson4k
+description=Mirage KM: the Mirage module that also writes the mirage_km kernel control node (/proc/mirage_km). Installs next to stock Mirage.
 minApiVersion=102
 targetApiVersion=102
 staticScope=false
