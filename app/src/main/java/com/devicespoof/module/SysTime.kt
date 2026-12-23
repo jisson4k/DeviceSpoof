@@ -39,8 +39,8 @@ echo "MIRAGE_TZ=${'$'}(getprop persist.sys.timezone)"
 
     /**
      * Pure (unit-tested): the boot script that keeps a locked zone after a reboot. APatch and Magisk
-     * run /data/adb/service.d/*.sh after boot, so the locked zone is set again before the user can
-     * look at the clock, and the detector is held off for the first two minutes.
+     * run every script in /data/adb/service.d after boot, so the locked zone is set again before the
+     * user can look at the clock, and the detector is held off for the first two minutes.
      */
     fun bootScript(tz: String): String {
         require(valid(tz))
