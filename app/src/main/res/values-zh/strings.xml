@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="app_name">Mirage 幻影</string>
-    <string name="xposed_desc">Mirage 幻影：按应用或整机伪装机型、设备标识、SIM 运营商、基站与 GPS</string>
-</resources>

@@ -1,187 +1,135 @@
-name: Mirage CI
+name: Build mirage_km for 5.10.240-DragonHeart
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [kernel/mirage-lkm]
   pull_request:
+    branches: [main]
   workflow_dispatch:
-    inputs:
-      release:
-        description: "Publish a GitHub release for this version"
-        type: boolean
-        default: false
 
 permissions:
   contents: write
-  actions: write
-
-concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
 
 env:
-  GRADLE_VERSION: "8.11.1"
+  DH_REPO: https://github.com/cyberknight777/dragonheart_kernel_motorola_cancunf.git
+  DH_SHA: b61eab4add71f2256ae59cbbc0eb51cbfd079343
+  CLANG_URL: https://github.com/LineageOS/android_prebuilts_clang_kernel_linux-x86_clang-r416183b/archive/refs/heads/lineage-20.0.tar.gz
+  WANT_RELEASE: 5.10.240-DragonHeart
+  WANT_VERMAGIC: 5.10.240-DragonHeart SMP preempt mod_unload modversions aarch64
 
 jobs:
   build:
-    name: Build, unit tests, sign
-    runs-on: ubuntu-latest
-    outputs:
-      version: ${{ steps.ver.outputs.version }}
-      signed: ${{ steps.sign.outputs.signed }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 300
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: ${{ env.GRADLE_VERSION }}
-          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
-
-      - name: Version
-        id: ver
+      - name: Free disk space
         run: |
-          v=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
-          echo "version=$v" >> "$GITHUB_OUTPUT"
-          echo "Version $v"
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
+          df -h /
 
-      # Accepts either secret naming: KEYSTORE_BASE64/STORE_PASSWORD/KEY_ALIAS/KEY_PASSWORD
-      # (Mirage key file) or KEYSTORE_B64/KEYSTORE_PASS/KEY_ALIAS/KEY_PASS (upstream names).
-      - name: Restore release keystore
-        id: sign
-        env:
-          KS1: ${{ secrets.KEYSTORE_BASE64 }}
-          KS2: ${{ secrets.KEYSTORE_B64 }}
-          SP1: ${{ secrets.STORE_PASSWORD }}
-          SP2: ${{ secrets.KEYSTORE_PASS }}
-          KP1: ${{ secrets.KEY_PASSWORD }}
-          KP2: ${{ secrets.KEY_PASS }}
-          KA: ${{ secrets.KEY_ALIAS }}
+      - name: Deps
         run: |
-          KS="${KS1:-$KS2}"; SP="${SP1:-$SP2}"; KP="${KP1:-$KP2}"; KP="${KP:-$SP}"; KA="${KA:-upload}"
-          if [ -n "$KS" ] && [ -n "$SP" ]; then
-            echo "$KS" | base64 -d > "$RUNNER_TEMP/release.p12"
-            {
-              echo "KEYSTORE_FILE=$RUNNER_TEMP/release.p12"
-              echo "KEYSTORE_PASS=$SP"
-              echo "KEY_PASS=$KP"
-              echo "KEY_ALIAS=$KA"
-            } >> "$GITHUB_ENV"
-            echo "::add-mask::$SP"
-            echo "signed=true" >> "$GITHUB_OUTPUT"
-            echo "Release keystore ready (alias $KA)"
-          else
-            echo "signed=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::Signing secrets not found; release APK will not be built"
+          sudo apt-get update
+          sudo apt-get install -y bc bison flex libssl-dev libelf-dev cpio zip python3 \
+            binutils-aarch64-linux-gnu binutils-arm-linux-gnueabi device-tree-compiler kmod
+
+      - name: Clang r416183b (same as the running kernel)
+        run: |
+          mkdir -p $HOME/clang
+          curl -fsSL "$CLANG_URL" | tar -xzf - -C $HOME/clang --strip-components=1
+          $HOME/clang/bin/clang --version | head -1
+
+      - name: DragonHeart source (exact commit of the running kernel)
+        run: |
+          git init -q dh && cd dh
+          git remote add origin "$DH_REPO"
+          # Fetch the pinned commit itself. A shallow branch fetch is not enough:
+          # the commit is not within the first 60 of the branch tip.
+          if ! git fetch -q --depth 1 origin "$DH_SHA"; then
+            echo "shallow fetch by SHA failed, fetching all branches"
+            git fetch -q --tags origin '+refs/heads/*:refs/remotes/origin/*'
           fi
+          git checkout -q "$DH_SHA"
+          git rev-parse HEAD
+          test "$(git rev-parse HEAD)" = "$DH_SHA"
+          git log -1 --format='%H %cd %s'
 
-      - name: Brand logos (Simple Icons, CC0)
-        run: bash tools/gen_logos.sh
-
-      - name: Unit tests
-        run: gradle testDebugUnitTest --stacktrace --no-daemon
-
-      - name: Build debug APK
-        run: gradle assembleDebug --stacktrace --no-daemon
-
-      - name: Build signed release APK
-        if: steps.sign.outputs.signed == 'true'
-        run: gradle assembleRelease --stacktrace --no-daemon
-
-      - name: Verify release signature
-        if: steps.sign.outputs.signed == 'true'
+      - name: Configure with the source dragonheart_defconfig (never /proc/config.gz)
         run: |
-          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          APK=$(ls app/build/outputs/apk/release/*.apk | head -1)
-          "$BT/apksigner" verify --verbose --print-certs "$APK" | grep -E "Verified using|Signer #1 certificate SHA-256"
-          mkdir -p out && cp "$APK" "out/Mirage-v${{ steps.ver.outputs.version }}.apk"
+          export PATH=$HOME/clang/bin:$PATH
+          # Ship our own copy of the config that reproduces the phone image, so CI
+          # cannot drift if the kernel branch changes its defconfig.
+          cp kernel/dragonheart_defconfig dh/arch/arm64/configs/dragonheart_defconfig
+          mkdir -p out
+          make -C dh O=$PWD/out ARCH=arm64 LLVM=1 LLVM_IAS=1 \
+            CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- dragonheart_defconfig
+          # DEBUG_INFO and LTO do not change symbol CRCs; drop them to save hours.
+          dh/scripts/config --file out/.config -d DEBUG_INFO -d DEBUG_INFO_DWARF4 -d DEBUG_INFO_DWARF5 \
+            -d LTO_CLANG_THIN -d LTO_CLANG_FULL -e LTO_NONE
+          make -C dh O=$PWD/out ARCH=arm64 LLVM=1 LLVM_IAS=1 \
+            CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- olddefconfig
+          echo "--- config diff vs shipped defconfig (expect DEBUG_INFO/LTO lines only) ---"
+          diff <(grep '^CONFIG_' kernel/dragonheart_defconfig | sort) <(grep '^CONFIG_' out/.config | sort) || true
+          R=$(make -s -C dh O=$PWD/out ARCH=arm64 LLVM=1 kernelrelease | tail -1)
+          echo "kernelrelease=$R"
+          test "$R" = "$WANT_RELEASE"
 
-      - name: Collect debug APK
-        run: mkdir -p out && cp app/build/outputs/apk/debug/*.apk out/Mirage-debug.apk
+      - name: Build kernel (for Module.symvers CRCs)
+        run: |
+          export PATH=$HOME/clang/bin:$PATH
+          make -C dh O=$PWD/out ARCH=arm64 LLVM=1 LLVM_IAS=1 \
+            CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
+            -j$(nproc) vmlinux modules_prepare > build.log 2>&1 || { tail -n 300 build.log; exit 1; }
+          tail -n 30 build.log
+          ls -la out/vmlinux out/vmlinux.symvers
+          # External modules link only against vmlinux exports
+          cp out/vmlinux.symvers out/Module.symvers
+          grep -c . out/Module.symvers
 
-      # Short-lived artifact (1 day) so Actions storage stays small
+      - name: Build mirage_km.ko
+        run: |
+          export PATH=$HOME/clang/bin:$PATH
+          make -C dh O=$PWD/out ARCH=arm64 LLVM=1 LLVM_IAS=1 \
+            CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
+            M=$PWD/module -j$(nproc) modules > module.log 2>&1 || { tail -n 200 module.log; exit 1; }
+          tail -n 30 module.log
+          ls -la module/mirage_km.ko
+          modinfo module/mirage_km.ko | grep -E 'vermagic|depends|license|name'
+          VM=$(modinfo -F vermagic module/mirage_km.ko)
+          echo "vermagic=$VM"
+          test "$VM" = "$WANT_VERMAGIC"
+
+      - name: CRC gate against the phone's real kernel
+        run: python3 tools/crccheck.py ref/phone.symvers out/vmlinux.symvers module/mirage_km.ko
+
+      - name: Package APatch module zip
+        run: |
+          mkdir -p apatch dist
+          cp -r apatch_module_template/. apatch/
+          cp module/mirage_km.ko apatch/mirage_km.ko
+          chmod 0755 apatch/customize.sh apatch/ctl.sh apatch/service.sh apatch/action.sh \
+            apatch/META-INF/com/google/android/update-binary
+          chmod 0644 apatch/module.prop
+          (cd apatch && zip -r9 ../dist/mirage_km-dragonheart-5.10.240.zip .)
+          cp module/mirage_km.ko dist/
+          sha256sum dist/* | tee dist/SHA256SUMS
+
       - uses: actions/upload-artifact@v4
         with:
-          name: mirage-apks
-          path: out/*.apk
-          retention-days: 1
-          compression-level: 0
+          name: mirage_km-dragonheart
+          path: dist/
 
-  emulator:
-    name: Emulator smoke test (API ${{ matrix.api }})
-    needs: build
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        api: [30, 34]
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/download-artifact@v4
-        with:
-          name: mirage-apks
-          path: out
-
-      - name: Enable KVM
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-
-      - name: Run on emulator
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: ${{ matrix.api }}
-          arch: x86_64
-          target: google_apis
-          disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: bash tools/ci_ui_test.sh
-
-  release:
-    name: Publish release
-    needs: [build, emulator]
-    if: >-
-      needs.build.outputs.signed == 'true' &&
-      (github.event_name == 'workflow_dispatch' && inputs.release ||
-       github.event_name == 'push' && github.ref == 'refs/heads/main')
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: mirage-apks
-          path: out
-
-      - name: Create release (once per version)
+      - name: Publish beta prerelease (workflow_dispatch only)
+        if: github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ github.token }}
-          V: ${{ needs.build.outputs.version }}
+          TAG: mirage_km-v0.1.1-beta
         run: |
-          if gh release view "v$V" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "v$V already released; bump versionName to publish again"
-            exit 0
-          fi
-          gh release create "v$V" "out/Mirage-v$V.apk" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --title "Mirage v$V" \
-            --notes "Signed release built and emulator-tested by GitHub Actions. System-wide: scope System Framework, Phone, Settings, System UI; grant Mirage root; switch on, Save, reboot."
+          gh release delete "$TAG" -R "$GITHUB_REPOSITORY" --yes --cleanup-tag 2>/dev/null || true
+          gh release create "$TAG" dist/* -R "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --prerelease \
+            --title "mirage_km v0.1.1 beta (DragonHeart 5.10.240)" \
+            --notes "RAM-only APatch kernel module for Moto g54, kernel 5.10.240-DragonHeart. CRC gate + vermagic asserted green in CI. Beta / review only; owner loads with ctl.sh. v0.1.1: /proc/mirage_km accepts the Mirage KM control line (check-then-apply, whole line refused on any bad token). Nothing merged."
 
-  cleanup:
-    name: Clean old artifacts
-    needs: [build, emulator, release]
-    if: always()
-    runs-on: ubuntu-latest
-    steps:
-      - name: Delete artifacts from earlier runs
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100" \
-            --jq ".artifacts[] | select(.workflow_run.id != ${{ github.run_id }}) | .id" |
-          while read -r id; do
-            gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" && echo "deleted $id"
-          done

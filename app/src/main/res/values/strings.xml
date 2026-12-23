@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="app_name">Mirage</string>
-    <string name="xposed_desc">Mirage: spoof device model, IDs, SIM carrier, cell towers and GPS, per app or system-wide</string>
-</resources>
