@@ -161,7 +161,24 @@ jobs:
           target: google_apis
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: bash tools/ci_ui_test.sh
+          # The output also goes to /tmp/ci.log, so the last lines can be kept for review (see below).
+          script: bash -c 'set -o pipefail; bash tools/ci_ui_test.sh 2>&1 | tee /tmp/ci.log'
+
+      # CI only: keep the last lines of the check log in a scratch branch, so a failed step can be
+      # read without the log archive. The branch is force-pushed and is not part of any release.
+      - name: Keep the check log
+        if: always()
+        run: |
+          mkdir -p ci-logs
+          tail -n 700 /tmp/ci.log > "ci-logs/api-${{ matrix.api }}.log" 2>/dev/null || echo "no log" > "ci-logs/api-${{ matrix.api }}.log"
+          git config user.name "Mirage CI"
+          git config user.email "ci@users.noreply.github.com"
+          git add -f ci-logs
+          git commit -q -m "CI log: API ${{ matrix.api }}, run ${{ github.run_id }}" || true
+          for i in 1 2 3; do
+            git push -f origin HEAD:refs/heads/freebuff/ci-logs && break
+            sleep 4
+          done
 
   release:
     name: Publish release
