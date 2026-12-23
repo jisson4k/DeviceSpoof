@@ -1,0 +1,115 @@
+name: Build mirage_km for 5.10.240-DragonHeart
+
+on:
+  push:
+    branches: [kernel/mirage-lkm]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  DH_REPO: https://github.com/cyberknight777/dragonheart_kernel_motorola_cancunf.git
+  DH_SHA: b61eab4add71
+  CLANG_URL: https://github.com/LineageOS/android_prebuilts_clang_kernel_linux-x86_clang-r416183b/archive/refs/heads/lineage-20.0.tar.gz
+  WANT_RELEASE: 5.10.240-DragonHeart
+  WANT_VERMAGIC: 5.10.240-DragonHeart SMP preempt mod_unload modversions aarch64
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
+          df -h /
+
+      - name: Deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bc bison flex libssl-dev libelf-dev cpio zip python3 \
+            binutils-aarch64-linux-gnu binutils-arm-linux-gnueabi device-tree-compiler kmod
+
+      - name: Clang r416183b (same as the running kernel)
+        run: |
+          mkdir -p $HOME/clang
+          curl -fsSL "$CLANG_URL" | tar -xzf - -C $HOME/clang --strip-components=1
+          $HOME/clang/bin/clang --version | head -1
+
+      - name: DragonHeart source (exact commit of the running kernel)
+        run: |
+          git init -q dh && cd dh
+          git remote add origin "$DH_REPO"
+          git fetch -q --depth 60 origin android12-5.10
+          git checkout -q "$(git rev-parse --verify "${DH_SHA}^{commit}")"
+          git log -1 --format='%H %cd %s'
+
+      - name: Configure with the source dragonheart_defconfig (never /proc/config.gz)
+        run: |
+          export PATH=$HOME/clang/bin:$PATH
+          # Ship our own copy of the config that reproduces the phone image, so CI
+          # cannot drift if the kernel branch changes its defconfig.
+          cp kernel/dragonheart_defconfig dh/arch/arm64/configs/dragonheart_defconfig
+          mkdir -p out
+          make -C dh O=$PWD/out ARCH=arm64 LLVM=1 LLVM_IAS=1 \
+            CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- dragonheart_defconfig
+          # DEBUG_INFO and LTO do not change symbol CRCs; drop them to save hours.
+          dh/scripts/config --file out/.config -d DEBUG_INFO -d DEBUG_INFO_DWARF4 -d DEBUG_INFO_DWARF5 \
+            -d LTO_CLANG_THIN -d LTO_CLANG_FULL -e LTO_NONE
+          make -C dh O=$PWD/out ARCH=arm64 LLVM=1 LLVM_IAS=1 \
+            CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- olddefconfig
+          echo "--- config diff vs shipped defconfig (expect DEBUG_INFO/LTO lines only) ---"
+          diff <(grep '^CONFIG_' kernel/dragonheart_defconfig | sort) <(grep '^CONFIG_' out/.config | sort) || true
+          R=$(make -s -C dh O=$PWD/out ARCH=arm64 LLVM=1 kernelrelease | tail -1)
+          echo "kernelrelease=$R"
+          test "$R" = "$WANT_RELEASE"
+
+      - name: Build kernel (for Module.symvers CRCs)
+        run: |
+          export PATH=$HOME/clang/bin:$PATH
+          make -C dh O=$PWD/out ARCH=arm64 LLVM=1 LLVM_IAS=1 \
+            CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
+            -j$(nproc) vmlinux modules_prepare > build.log 2>&1 || { tail -n 300 build.log; exit 1; }
+          tail -n 30 build.log
+          ls -la out/vmlinux out/vmlinux.symvers
+          # External modules link only against vmlinux exports
+          cp out/vmlinux.symvers out/Module.symvers
+          grep -c . out/Module.symvers
+
+      - name: Build mirage_km.ko
+        run: |
+          export PATH=$HOME/clang/bin:$PATH
+          make -C dh O=$PWD/out ARCH=arm64 LLVM=1 LLVM_IAS=1 \
+            CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
+            M=$PWD/module -j$(nproc) modules > module.log 2>&1 || { tail -n 200 module.log; exit 1; }
+          tail -n 30 module.log
+          ls -la module/mirage_km.ko
+          modinfo module/mirage_km.ko | grep -E 'vermagic|depends|license|name'
+          VM=$(modinfo -F vermagic module/mirage_km.ko)
+          echo "vermagic=$VM"
+          test "$VM" = "$WANT_VERMAGIC"
+
+      - name: CRC gate against the phone's real kernel
+        run: python3 tools/crccheck.py ref/phone.symvers out/vmlinux.symvers module/mirage_km.ko
+
+      - name: Package APatch module zip
+        run: |
+          mkdir -p apatch dist
+          cp -r apatch_module_template/. apatch/
+          cp module/mirage_km.ko apatch/mirage_km.ko
+          chmod 0755 apatch/customize.sh apatch/ctl.sh apatch/service.sh apatch/action.sh \
+            apatch/META-INF/com/google/android/update-binary
+          chmod 0644 apatch/module.prop
+          (cd apatch && zip -r9 ../dist/mirage_km-dragonheart-5.10.240.zip .)
+          cp module/mirage_km.ko dist/
+          sha256sum dist/* | tee dist/SHA256SUMS
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mirage_km-dragonheart
+          path: dist/
