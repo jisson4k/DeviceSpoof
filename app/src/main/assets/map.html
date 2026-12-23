@@ -6,7 +6,7 @@
 <title>选择坐标</title>
 <style>
   html, body { margin: 0; padding: 0; height: 100%; width: 100%; background: #12202E; overflow: hidden; }
-  canvas { display: block; width: 100%; height: 100%; background: #FF00FF; touch-action: none; }
+  canvas { display: block; width: 100%; height: 100%; background: #12202E; touch-action: none; }
   /* 6.1.2 (bug 3): the same drawing as an image above the canvas. A WebView canvas is composited
      outside the page on some devices and emulators, so it is never painted (blank map). An image is
      always painted, and it also shows up in a screenshot. */
@@ -263,6 +263,11 @@
   setTimeout(function(){ resize(); if (!marker) fitWorld(); refreshShot(true); }, 250);
   setTimeout(function(){ resize(); if (!marker) fitWorld(); refreshShot(true); }, 1000);
   setTimeout(function(){ resize(); if (!marker) fitWorld(); refreshShot(true); }, 2500);
+  // The overlay image must hold a decoded picture, otherwise the map cannot be seen.
+  setTimeout(function(){
+    try { if (!shot.complete || shot.naturalWidth < 1) __errs.push('overlay image empty'); } catch (e) { __errs.push('overlay check: ' + e); }
+    report();
+  }, 3000);
 </script>
 </body>
 </html>
