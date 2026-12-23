@@ -5,7 +5,9 @@
   ci_assets.py logo-screen <png>  the screen shows all four G colours (raw screencap)
   ci_assets.py map-screen  <png>  the map screen shows land on an ocean background
 
-A raw `adb exec-out screencap` file is a 12-byte header (width, height, format) + w*h*4 RGBA bytes.
+A raw `adb exec-out screencap` file is a short header (width, height, format, maybe colour space)
+followed by w*h*4 bytes, so the pixels are taken from the end of the file and both BGRA and RGBA
+orders are tried.
 """
 import struct
 import sys
@@ -34,9 +36,10 @@ def load(path):
     if len(data) < 16:
         return None
     w, h, _fmt = struct.unpack("<III", data[:12])
-    px = data[12:]
-    if w <= 0 or h <= 0 or len(px) < w * h * 4:
+    if w <= 0 or h <= 0 or len(data) < w * h * 4 + 12:
         return None
+    # The header is 12 bytes on older releases and 16 on newer ones; the pixels are the last w*h*4.
+    px = data[len(data) - w * h * 4:]
     return w, h, px
 
 
@@ -89,8 +92,18 @@ def logo_screen(png):
             return 0
     counts = {k: count(px, w, h, v) for k, v in HUES.items()}
     print("Google tile pixels: " + ", ".join("%s=%d" % (k, counts[k]) for k in HUES))
+    print("top colours: " + top(px, w, h))
     print("FAIL: the Google tile is not the four-colour G")
     return 1
+
+
+def top(px, w, h, n=12):
+    seen = {}
+    for i in range(0, w * h * 4, 4):
+        k = bytes(px[i:i + 3])
+        seen[k] = seen.get(k, 0) + 1
+    best = sorted(seen.items(), key=lambda kv: -kv[1])[:n]
+    return ", ".join("#%02X%02X%02X=%d" % (k[0], k[1], k[2], c) for k, c in best)
 
 
 def map_screen(png):
@@ -99,10 +112,16 @@ def map_screen(png):
         print("FAIL: bad screenshot")
         return 1
     w, h, px = img
-    land = count(px, w, h, LAND)
-    ocean = count(px, w, h, OCEAN) if land else 0
-    print("map pixels: land #3E5068=%d ocean #12202E=%d" % (land, ocean))
+    best = None
+    for swap in (False, True):
+        land = count(px, w, h, LAND, swap)
+        ocean = count(px, w, h, OCEAN, swap)
+        if best is None or land + ocean > best[0] + best[1]:
+            best = (land, ocean, swap)
+    land, ocean, swap = best
+    print("map pixels (swap=%s): land #3E5068=%d ocean #12202E=%d" % (swap, land, ocean))
     if land < MIN_LAND:
+        print("top colours: " + top(px, w, h))
         print("FAIL: land covers too few pixels (%d < %d)" % (land, MIN_LAND))
         return 1
     if ocean < MIN_OCEAN:
