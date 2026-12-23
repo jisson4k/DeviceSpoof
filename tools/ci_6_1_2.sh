@@ -6,10 +6,11 @@
 set -eu
 PKG=app.mirage.zh
 dump() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null && adb pull /sdcard/ui.xml ui2.xml >/dev/null; }
+texts() { tr '>' '\n' < ui2.xml | grep -o 'text="[^"]*"' | sed 's/text="//; s/"$//' | grep -v '^$' | sort -u | tr '\n' '|'; }
 tap() {
   local b
   b=$(tr '>' '\n' < ui2.xml | grep -F -e "text=\"$1\"" -e "content-desc=\"$1\"" | grep -o 'bounds="[^"]*"' | head -1 | grep -oE '[0-9]+' | tr '\n' ' ')
-  [ -z "$b" ] && { echo "FAIL: no node '$1'"; exit 1; }
+  [ -z "$b" ] && { echo "FAIL: no node '$1'"; echo "page: $(texts)"; exit 1; }
   set -- $b
   adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 ))
   sleep 2
@@ -17,7 +18,7 @@ tap() {
 tapcontains() {
   local b
   b=$(tr '>' '\n' < ui2.xml | grep 'text="' | grep -i -F "$1" | grep -o 'bounds="[^"]*"' | head -1 | grep -oE '[0-9]+' | tr '\n' ' ')
-  [ -z "$b" ] && { echo "FAIL: no text containing '$1'"; exit 1; }
+  [ -z "$b" ] && { echo "FAIL: no text containing '$1'"; echo "page: $(texts)"; exit 1; }
   set -- $b
   adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 ))
   sleep 2
@@ -25,28 +26,36 @@ tapcontains() {
 tapdesc() {
   local b
   b=$(tr '>' '\n' < ui2.xml | grep -F "content-desc=\"$1" | grep -o 'bounds="[^"]*"' | head -1 | grep -oE '[0-9]+' | tr '\n' ' ')
-  [ -z "$b" ] && { echo "FAIL: no node with content-desc '$1'"; exit 1; }
+  [ -z "$b" ] && { echo "FAIL: no node with content-desc '$1'"; echo "page: $(texts)"; exit 1; }
   set -- $b
   adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 ))
   sleep 2
 }
 text_on() { grep -F -q "$1" ui2.xml; }
 desc_on() { tr '>' '\n' < ui2.xml | grep -F -q "content-desc=\"$1"; }
-swipe() {
-  local s w h
-  s=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1); w=${s%x*}; h=${s#*x}
-  if [ "$1" = up ]; then adb shell input swipe $((w / 2)) $((h * 3 / 4)) $((w / 2)) $((h / 4)) 300; else adb shell input swipe $((w / 2)) $((h / 4)) $((w / 2)) $((h * 3 / 4)) 300; fi
-  sleep 1
+scroll() { adb shell input swipe 160 520 160 200 500; sleep 2; }
+# home: go back until the profiles home is on screen
+home() {
+  local i=1
+  while [ "$i" -le 5 ]; do
+    dump
+    if text_on 'Profiles · '; then return 0; fi
+    adb shell input keyevent KEYCODE_BACK; sleep 2
+    i=$((i+1))
+  done
+  dump
+  return 1
 }
-# find <pattern> [tries]: scroll down (swipe up) until the pattern is on the dump
+# find <pattern> [tries]: scroll the page down until the pattern is on the dump
 find() {
-  local p="$1" n="${2:-12}" i=1
+  local p="$1" n="${2:-15}" i=1
   grep -F -q "$p" ui2.xml && return 0
   while [ "$i" -le "$n" ]; do
-    swipe up; dump
+    scroll; dump
     grep -F -q "$p" ui2.xml && return 0
     i=$((i+1))
   done
+  echo "page after scrolling: $(texts)"
   return 1
 }
 
@@ -57,26 +66,26 @@ adb shell am force-stop $PKG || true
 adb logcat -c
 adb shell am start -W -n $PKG/com.devicespoof.module.MainActivity
 sleep 8; dump
-tapdesc 'Default'; sleep 2; dump
+home || { echo 'FAIL: the app did not reach the profiles home'; exit 1; }
+tapdesc 'Default'; sleep 3; dump
+echo "profile page: $(texts)"
 
 # Open the model picker, pick a Pixel, then check the header tile pixels.
 tap 'Model'; sleep 2; dump
-find 'Pixel' 12 || true
+find 'Pixel' 15 || { echo 'FAIL: no Pixel in the model picker'; exit 1; }
 tapcontains 'Pixel'; sleep 3
-for i in 1 2 3 4 5; do swipe down; dump; text_on 'Pixel' && break; done
-dump
-if ! grep -q 'text="Google Pixel' ui2.xml; then echo 'FAIL: the Pixel profile title is not on screen'; head -c 2000 ui2.xml; exit 1; fi
+for i in 1 2 3 4 5; do dump; if grep -q 'text="Google Pixel' ui2.xml; then break; fi; adb shell input swipe 160 200 160 520 500; sleep 2; done
+if ! grep -q 'text="Google Pixel' ui2.xml; then echo "FAIL: the Pixel profile title is not on screen: $(texts)"; exit 1; fi
 adb exec-out screencap > google_tile.png
 python3 tools/ci_assets.py logo-screen google_tile.png || { echo 'FAIL: Google tile is not the 4-colour G'; exit 1; }
 echo "OK Google 4-colour G on screen"
 
 # BUG 3: the offline map draws land, reports no JS error, and a tap sets the coordinates.
-adb shell input keyevent KEYCODE_BACK; sleep 2; dump
+home || { echo 'FAIL: no way back to Home'; exit 1; }
 tapdesc 'Default'; sleep 3; dump
-find 'Map picker' 12 || true
-desc_on 'Map picker' || { echo 'FAIL: no Map picker button on the profile page'; head -c 2000 ui2.xml; exit 1; }
+find 'Map picker' 15 || { echo 'FAIL: no Map picker button on the profile page'; exit 1; }
 tapdesc 'Map picker'; sleep 6; dump
-text_on 'Offline map' || { echo 'FAIL: the map screen did not open'; head -c 2000 ui2.xml; exit 1; }
+text_on 'Offline map' || { echo "FAIL: the map screen did not open: $(texts)"; exit 1; }
 MAPLOG=$(adb logcat -d -s MirageMap:I | tail -1)
 echo "$MAPLOG"
 [ -n "$MAPLOG" ] || { echo 'FAIL: the map never reported its stats'; exit 1; }
@@ -100,8 +109,7 @@ echo "lat/lon before: $BEFORE"
 echo "lat/lon after:  $AFTER"
 [ "$BEFORE" != "$AFTER" ] || { echo 'FAIL: tapping the map did not change the coordinates'; exit 1; }
 echo "OK map tap sets the coordinates"
-adb shell input keyevent KEYCODE_BACK; sleep 2; dump
-adb shell input keyevent KEYCODE_BACK; sleep 2; dump
+home || true
 
 # BUG 4: the monitor ignores events while off, and shows a hooked app's event when on.
 probe() {
@@ -110,8 +118,10 @@ probe() {
   adb shell "printf '%s' '{\"p\":\"com.example.mirageprobe\",\"prof\":\"p1\",\"ev\":[[$now,\"Build.getModel\",\"model\",\"Pixel 8\",\"2\"]]}' > /data/local/tmp/e.json"
   adb shell 'content call --uri content://app.mirage.zh.config --method monitor_event --arg "$(cat /data/local/tmp/e.json)"'
 }
+text_on 'Settings' || true
 tapdesc 'Settings'; sleep 3; dump
-find 'Live monitor' 12 || true
+echo "settings page: $(texts)"
+find 'Live monitor' 15 || { echo 'FAIL: Live monitor is not in Settings'; exit 1; }
 OFF=$(probe)
 echo "monitor off inject: $OFF"
 echo "$OFF" | grep -q 'value=off' || { echo 'FAIL: the provider stored an event while the monitor was off'; exit 1; }
@@ -122,7 +132,7 @@ ON=$(probe)
 echo "monitor on inject: $ON"
 echo "$ON" | grep -q 'value=ok' || { echo 'FAIL: the provider did not store the event with the monitor on'; exit 1; }
 sleep 8; dump
-grep -q 'com.example.mirageprobe' ui2.xml || { echo 'FAIL: the hooked app is missing from the monitor'; head -c 2000 ui2.xml; exit 1; }
+grep -q 'com.example.mirageprobe' ui2.xml || { echo "FAIL: the hooked app is missing from the monitor: $(texts)"; exit 1; }
 echo "OK monitor shows the hooked app"
 tap 'Live monitor'; sleep 2
 adb shell am force-stop $PKG || true
