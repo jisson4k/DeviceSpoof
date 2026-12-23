@@ -1,0 +1,105 @@
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 0.6 MB/s (25533 bytes in 0.042s)
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 0.6 MB/s (25533 bytes in 0.043s)
+OK phone locks on home + pull-to-refresh
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 0.4 MB/s (20003 bytes in 0.048s)
+OK kernel card degrades without the module
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 3.0 MB/s (25533 bytes in 0.008s)
+OK opens on profiles home
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 0.4 MB/s (19449 bytes in 0.044s)
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 0.5 MB/s (22146 bytes in 0.041s)
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 0.5 MB/s (22145 bytes in 0.042s)
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 25.9 MB/s (20365 bytes in 0.001s)
+OK app picker + strip
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 23.7 MB/s (14402 bytes in 0.001s)
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 11.5 MB/s (5910 bytes in 0.000s)
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 24.6 MB/s (19195 bytes in 0.001s)
+OK named sandbox profiles
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 34.7 MB/s (20679 bytes in 0.001s)
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 32.5 MB/s (16151 bytes in 0.000s)
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 0.4 MB/s (16151 bytes in 0.041s)
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 21.9 MB/s (16151 bytes in 0.001s)
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 22.2 MB/s (16151 bytes in 0.001s)
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 22.7 MB/s (16151 bytes in 0.001s)
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 23.0 MB/s (16151 bytes in 0.001s)
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 22.2 MB/s (16151 bytes in 0.001s)
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 27.1 MB/s (16151 bytes in 0.001s)
+OK profile page
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 36.5 MB/s (26481 bytes in 0.001s)
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 30.4 MB/s (17385 bytes in 0.001s)
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 23.3 MB/s (13988 bytes in 0.001s)
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 11.7 MB/s (15722 bytes in 0.001s)
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 20.9 MB/s (15722 bytes in 0.001s)
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 26.5 MB/s (15722 bytes in 0.001s)
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 32.1 MB/s (15722 bytes in 0.000s)
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 17.2 MB/s (15722 bytes in 0.001s)
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 19.7 MB/s (15722 bytes in 0.001s)
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 0.4 MB/s (15722 bytes in 0.042s)
+OK settings
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 33.7 MB/s (26481 bytes in 0.001s)
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 21.0 MB/s (20679 bytes in 0.001s)
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 32.3 MB/s (19664 bytes in 0.001s)
+OK model picker
+ADDED com.example.a
+IN com.example.a
+MIRAGE_OK added=1 removed=0
+ADDED com.example.a
+IN com.example.a
+MIRAGE_OK added=1 removed=0
+OK scope tool (both LSPosed layouts)
+checked 2 drawable entries
+OK: the 4-colour Google G is in the APK
+Starting: Intent { cmp=app.mirage.zh.km/com.devicespoof.module.MainActivity }
+Status: ok
+LaunchState: COLD
+Activity: app.mirage.zh.km/com.devicespoof.module.MainActivity
+TotalTime: 1980
+WaitTime: 1982
+Complete
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 39.9 MB/s (26481 bytes in 0.001s)
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 11.5 MB/s (26481 bytes in 0.002s)
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 36.7 MB/s (20679 bytes in 0.001s)
+profile page: 0 fields faked|All off|Apps in this profile · 1|Calendar|Choose|Country|Default|Device model|Hardware &amp; web fingerprint|Identifiers|M|Model|No model set|Random|off|
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 29.7 MB/s (19664 bytes in 0.001s)
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 33.3 MB/s (19701 bytes in 0.001s)
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 26.0 MB/s (19698 bytes in 0.001s)
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 23.1 MB/s (20056 bytes in 0.001s)
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 13.3 MB/s (20301 bytes in 0.001s)
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 32.8 MB/s (20040 bytes in 0.001s)
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 34.4 MB/s (21814 bytes in 0.001s)
+Google tile pixels: blue #4285F4=376, red #EA4335=108, yellow #FBBC05=137, green #34A853=191
+OK: all four Google colours are on screen
+OK Google 4-colour G on screen
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 33.2 MB/s (21814 bytes in 0.001s)
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 40.6 MB/s (26481 bytes in 0.001s)
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 34.5 MB/s (21814 bytes in 0.001s)
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 28.1 MB/s (17507 bytes in 0.001s)
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 24.2 MB/s (16179 bytes in 0.001s)
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 33.3 MB/s (21616 bytes in 0.001s)
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 0.2 MB/s (10550 bytes in 0.042s)
+12-23 21:55:55.645  6912  7459 I MirageMap: w=288 h=294 polys=128 land=128 landpx=12732 errors=[]
+map canvas width=288 land polygons=128 land pixels=12732
+map pixels (swap=False): land #3E5068=93 ocean #12202E=84765
+top colours: #0F1115=99117, #12202E=84264, #7C4DFF=11751, #384052=1086, #F0F3F9=729, #98A2B5=436, #FFFFFF=426, #2A2E35=153, #131519=82, #D6D9DF=72, #101216=72, #8D97A8=66
+FAIL: land covers too few pixels (93 < 5000)
+note: the emulator screenshot has no WebView pixels
+OK map draws land with no JS error
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 0.5 MB/s (21284 bytes in 0.041s)
+coordinates before: 
+coordinates after:  text="39.904200" 
+OK map tap sets the coordinates
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 0.5 MB/s (21284 bytes in 0.041s)
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 0.6 MB/s (26477 bytes in 0.042s)
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 0.4 MB/s (17385 bytes in 0.042s)
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 20.4 MB/s (15266 bytes in 0.001s)
+monitor off inject: Result: Bundle[{value=off}]
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 0.3 MB/s (15266 bytes in 0.042s)
+monitor on inject: Result: Bundle[{value=ok}]
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 0.4 MB/s (15266 bytes in 0.041s)
+mirage pid: 6912
+  mCurrentFocus=Window{9578e68 u0 app.mirage.zh.km/com.devicespoof.module.MainActivity}
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 0.4 MB/s (18014 bytes in 0.042s)
+OK monitor shows the hooked app
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 0.4 MB/s (18014 bytes in 0.042s)
+/sdcard/ui.xml: 1 file pulled, 0 skipped. 0.6 MB/s (26477 bytes in 0.041s)
+6.1.2 checks passed
+UI test passed
