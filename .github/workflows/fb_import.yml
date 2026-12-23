@@ -1,0 +1,26 @@
+name: FB import
+on:
+  push:
+    branches: [ freebuff/6.1.2 ]
+permissions:
+  contents: write
+jobs:
+  import:
+    if: contains(github.event.head_commit.message, 'FB-IMPORT')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: freebuff/6.1.2
+          fetch-depth: 0
+      - name: Apply patch and push
+        run: |
+          set -e
+          curl -fsSL "https://paste.c-net.org/PLACEHOLDER" -o /tmp/p.b64
+          base64 -d /tmp/p.b64 | xz -d > /tmp/p.diff
+          git apply --whitespace=nowarn /tmp/p.diff
+          git config user.name "Freebuff"
+          git config user.email "noreply@freebuff.com"
+          git add -A
+          git commit -m "Mirage 6.1.2 (Freebuff): fix 4 bugs"
+          git push origin HEAD:freebuff/6.1.2
