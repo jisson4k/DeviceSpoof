@@ -77,9 +77,14 @@ sleep 4; alive; dump; need 'Profiles · '
 echo "OK phone locks on home + pull-to-refresh"
 # KM edition: the Kernel spoof card is there even with no mirage_km module (greyed, LSPosed-only)
 STEP=kernel-card
-for _i in 1 2 3 4; do swipeup; dump; grep -q 'Kernel spoof' ui.xml && break; done
+# the kernel card is the last item on Home: scroll to the bottom, check it, scroll back
+for _i in 1 2 3 4 5 6; do swipeup; dump; grep -q 'Kernel spoof' ui.xml && break; done
 need 'Kernel spoof'; need 'LSPosed only'; need 'mirage_km'; alive
 echo "OK kernel card degrades without the module"
+for _i in 1 2 3 4 5 6; do
+  adb shell input swipe $((_w / 2)) $((_h / 4)) $((_w / 2)) $((_h * 3 / 4)) 200; sleep 1
+done
+dump; need 'Profiles · '
 if grep -q 'text="SIM"' ui.xml || grep -q 'text="Network"' ui.xml; then echo 'FAIL: bottom tabs still there'; exit 1; fi
 if grep -q 'text="+ New' ui.xml || grep -q '＋' ui.xml; then echo 'FAIL: double plus'; exit 1; fi
 echo "OK opens on profiles home"

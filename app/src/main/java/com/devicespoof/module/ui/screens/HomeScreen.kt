@@ -351,6 +351,81 @@ fun HomeScreen(
                     }
                 }
 
+                // Profiles Header Row (R2: icon + plain "New", no double "+")
+                item(key = "profiles_header") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = T("配置 · ${state.profiles.size}", "Profiles · ${state.profiles.size}"),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f)
+                        )
+                        MirageButton(
+                            label = T("新建", "New"),
+                            onClick = { showNewDialog = true },
+                            variant = MirageButtonVariant.Tonal,
+                            icon = Icons.Rounded.Add,
+                            small = true
+                        )
+                    }
+                }
+
+                // Profile Cards
+                items(
+                    items = state.profiles,
+                    key = { it.name }
+                ) { profile ->
+                    val canSwipeDelete = !profile.isLive && state.profiles.size > 1 && profile.name != state.activePhoneName
+                    val dismissState = rememberSwipeToDismissBoxState(
+                        confirmValueChange = { value ->
+                            if (value == SwipeToDismissBoxValue.EndToStart && canSwipeDelete) {
+                                onDeleteProfile(profile.name, false, null)
+                                true
+                            } else false
+                        }
+                    )
+                    LaunchedEffect(state.profiles) {
+                        if (dismissState.currentValue != SwipeToDismissBoxValue.Settled) {
+                            dismissState.snapTo(SwipeToDismissBoxValue.Settled)
+                        }
+                    }
+
+                    SwipeToDismissBox(
+                        state = dismissState,
+                        enableDismissFromStartToEnd = false,
+                        enableDismissFromEndToStart = canSwipeDelete,
+                        backgroundContent = {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .clip(MirageCardShape)
+                                    .background(sem.badContainer)
+                                    .padding(end = 24.dp),
+                                contentAlignment = Alignment.CenterEnd
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Delete,
+                                    contentDescription = T("删除", "Delete"),
+                                    tint = sem.onBadContainer
+                                )
+                            }
+                        }
+                    ) {
+                        ProfileCardItem(
+                            profile = profile,
+                            onClick = { onOpenProfile(profile.name) },
+                            onLongPress = { menuProfile = profile },
+                            onMenuClick = { menuProfile = profile },
+                            onSetLive = { on -> if (on) onActivateProfile(profile.name) else onDeactivateProfile() }
+                        )
+                    }
+                }
+
                 // KM edition: the kernel card. The mirage_km LKM owns utsname; LSPosed owns properties.
                 item(key = "kernel") {
                     val k = state.kernel
@@ -431,81 +506,6 @@ fun HomeScreen(
                             icon = Icons.Rounded.RestartAlt,
                             small = true,
                             modifier = Modifier.offset(x = (-10).dp)
-                        )
-                    }
-                }
-
-                // Profiles Header Row (R2: icon + plain "New", no double "+")
-                item(key = "profiles_header") {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 4.dp, vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = T("配置 · ${state.profiles.size}", "Profiles · ${state.profiles.size}"),
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.weight(1f)
-                        )
-                        MirageButton(
-                            label = T("新建", "New"),
-                            onClick = { showNewDialog = true },
-                            variant = MirageButtonVariant.Tonal,
-                            icon = Icons.Rounded.Add,
-                            small = true
-                        )
-                    }
-                }
-
-                // Profile Cards
-                items(
-                    items = state.profiles,
-                    key = { it.name }
-                ) { profile ->
-                    val canSwipeDelete = !profile.isLive && state.profiles.size > 1 && profile.name != state.activePhoneName
-                    val dismissState = rememberSwipeToDismissBoxState(
-                        confirmValueChange = { value ->
-                            if (value == SwipeToDismissBoxValue.EndToStart && canSwipeDelete) {
-                                onDeleteProfile(profile.name, false, null)
-                                true
-                            } else false
-                        }
-                    )
-                    LaunchedEffect(state.profiles) {
-                        if (dismissState.currentValue != SwipeToDismissBoxValue.Settled) {
-                            dismissState.snapTo(SwipeToDismissBoxValue.Settled)
-                        }
-                    }
-
-                    SwipeToDismissBox(
-                        state = dismissState,
-                        enableDismissFromStartToEnd = false,
-                        enableDismissFromEndToStart = canSwipeDelete,
-                        backgroundContent = {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .clip(MirageCardShape)
-                                    .background(sem.badContainer)
-                                    .padding(end = 24.dp),
-                                contentAlignment = Alignment.CenterEnd
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Delete,
-                                    contentDescription = T("删除", "Delete"),
-                                    tint = sem.onBadContainer
-                                )
-                            }
-                        }
-                    ) {
-                        ProfileCardItem(
-                            profile = profile,
-                            onClick = { onOpenProfile(profile.name) },
-                            onLongPress = { menuProfile = profile },
-                            onMenuClick = { menuProfile = profile },
-                            onSetLive = { on -> if (on) onActivateProfile(profile.name) else onDeactivateProfile() }
                         )
                     }
                 }
