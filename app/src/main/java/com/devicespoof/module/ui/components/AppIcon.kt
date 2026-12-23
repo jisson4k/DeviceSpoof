@@ -18,7 +18,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -32,17 +31,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -157,7 +151,7 @@ private fun loadAppIconFromPm(context: Context, packageName: String, px: Int): L
  * - Always reads from Android PackageManager (getActivityIcon preferred, else getApplicationIcon).
  * - Clipped to one 14dp rounded square everywhere (7dp at <= 28dp so miniature tiles stay square).
  * - Loads off the main thread with a shimmer placeholder.
- * - On failure/uninstalled: greyed android.R.drawable.sym_def_app_icon + "not installed" badge.
+ * - On failure/uninstalled: a grey square with an "N/A" label (no framework drawable: it can throw).
  * - Never draws letter tiles or random hash colors.
  */
 @Composable
@@ -216,40 +210,23 @@ fun AppIcon(
                 )
             }
             else -> {
-                val grayMatrix = remember { ColorMatrix().apply { setToSaturation(0f) } }
+                // 6.1.2: no framework drawable here. painterResource(android.R.drawable.sym_def_app_icon)
+                // can throw while composing, and that crash took the Live monitor down whenever it
+                // listed a package that is not installed (for example one removed after it was hooked).
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(MirageThemeTokens.colors.surfaceHighest),
                     contentAlignment = Alignment.Center
                 ) {
-                    Image(
-                        painter = painterResource(android.R.drawable.sym_def_app_icon),
-                        contentDescription = contentDescription ?: T("未安装", "Not installed"),
-                        colorFilter = ColorFilter.colorMatrix(grayMatrix),
-                        modifier = Modifier
-                            .fillMaxSize(0.7f)
-                            .alpha(0.55f)
+                    Text(
+                        text = T("未安装", "N/A"),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = if (size >= 52.dp) 8.sp else 7.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Clip
                     )
-                    if (size >= 36.dp) {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .padding(bottom = 2.dp)
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(Color.Black.copy(alpha = 0.72f))
-                                .padding(horizontal = 3.dp, vertical = 1.dp)
-                        ) {
-                            Text(
-                                text = T("未安装", "N/A"),
-                                color = Color.White,
-                                fontSize = if (size >= 52.dp) 8.sp else 7.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Clip
-                            )
-                        }
-                    }
                 }
             }
         }
