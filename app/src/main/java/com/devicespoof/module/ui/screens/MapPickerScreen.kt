@@ -3,6 +3,7 @@ package com.devicespoof.module.ui.screens
 import android.annotation.SuppressLint
 import android.os.Handler
 import android.os.Looper
+import android.view.View
 import android.webkit.JavascriptInterface
 import android.webkit.WebSettings
 import android.webkit.WebView
@@ -102,6 +103,10 @@ fun MapPickerScreen(
     val webView = remember {
         WebView(context).apply {
             setBackgroundColor(android.graphics.Color.parseColor("#12202E"))
+            // 6.1.2 (bug 3): draw the map in software. A hardware canvas is composited outside the
+            // WebView layer, so on some devices and emulators it is never painted (blank map), and
+            // it does not show up in a screenshot either. A 128-polygon world map costs little.
+            setLayerType(View.LAYER_TYPE_SOFTWARE, null)
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.cacheMode = WebSettings.LOAD_NO_CACHE
