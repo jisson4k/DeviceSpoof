@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Brand logos and UI icons are generated in CI (tools/gen_logos.sh) and loaded by name
+     (Resources.getIdentifier), so resource shrinking cannot see them. Keep them all. -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@drawable/logo_*,@drawable/ic_brand_*,@drawable/ic_m_*"
+    tools:shrinkMode="safe" />

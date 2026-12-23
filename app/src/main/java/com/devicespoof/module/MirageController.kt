@@ -654,11 +654,27 @@ class MirageController(private val appContext: Context) {
 
         val map = appBlobs()
         if (pkg != null) {
-            Profiles.get(appContext, pkg)?.let { ap ->
-                Profiles.putFields(appContext, pkg, ap.active, fieldMap)
-                fieldMap["_profile"] = ap.active
+            val ap = Profiles.get(appContext, pkg)
+            if (ap != null) {
+                // One identity path for an app that has sandbox profiles: its app-level values plus
+                // "own.*" overrides, layered on the phone profile by Profiles.activate(). The app editor
+                // writes every field, so a non-app-level value is kept as own.<key> instead of being
+                // written into the blob and dropped again by the next profile switch.
+                val prev = Profiles.fieldsOf(appContext, pkg, ap.active).orEmpty()
+                val fieldKeys = SpoofSchema.fields.mapTo(HashSet()) { it.key }
+                val store = LinkedHashMap<String, String>()
+                for ((k, v) in prev) {
+                    if (k.startsWith(Profiles.OWN) && k.removePrefix(Profiles.OWN) !in fieldKeys) store[k] = v
+                }
+                for ((k, v) in fieldMap) {
+                    if (k in Profiles.APP_LEVEL) store[k] = v else store[Profiles.OWN + k] = v
+                }
+                Profiles.putFields(appContext, pkg, ap.active, store)
+                Profiles.activate(appContext, pkg, ap.active)
+                appBlobs()[pkg]?.let { map[pkg] = it }
+            } else {
+                map[pkg] = SpoofSchema.makeBlob(fieldMap + ("_profile" to "p0"), targets)
             }
-            map[pkg] = SpoofSchema.makeBlob(fieldMap, targets)
         }
         var appJson = mapToJson(map)
         editor.putString(SpoofSchema.APP_BLOBS_KEY, appJson)
@@ -990,23 +1006,29 @@ class MirageController(private val appContext: Context) {
 
     fun switchSandboxBlocking(pkg: String, targetId: String): String? {
         val ap = Profiles.get(appContext, pkg) ?: return T("未找到配置", "Profile not found")
-        if (targetId == ap.active) return null
-        val out = RootProps.runSu(Profiles.switchScript(pkg, ap.active, targetId))
-        return when {
-            out == null -> T("需要 root 权限", "Needs root")
-            !out.contains("MIRAGE_OK") -> Regex("MIRAGE_ERR (.*)").find(out)?.groupValues?.get(1) ?: out.takeLast(120)
-            else -> null
+        if (targetId != ap.active && ap.list.none { it.id == targetId }) return T("未找到配置", "Profile not found")
+        // A sandbox is always a target: without this the app's blob is never served to it.
+        // An empty target list means "every app in scope", so it must stay empty.
+        if (targets.isNotEmpty() && pkg !in targets) {
+            targets.add(pkg)
+            prefs.edit().putStringSet(SpoofSchema.TARGETS_KEY, HashSet(targets)).commit()
+            storePhone(phoneRoot(), activePhoneName())
+            publishSaved()
         }
+        // Data swap + stamp + identity + verified publish, all through one path
+        return Profiles.switchNow(appContext, pkg, targetId)
     }
 
+    /**
+     * Called after [switchSandboxBlocking] succeeded: the data, the identity and the published config
+     * are already in place there. Keep only the UI-side bookkeeping (no disk I/O on the main thread).
+     */
     fun commitSandboxSwitch(pkg: String, id: String) {
-        val ap = Profiles.get(appContext, pkg) ?: return
-        Profiles.put(appContext, pkg, ap.copy(active = id))
-        activateBlob(pkg, id)
-        if (targets.isNotEmpty() && pkg !in targets) targets.add(pkg)
-        publishSaved()
         markLastOpened(pkg, id)
     }
+
+    /** Blocking publish that waits for the LSPosed service: false = the UI must say a restart is needed. */
+    fun publishSavedBlocking(): Boolean = publishSaved() || RemotePrefs.publishFromLocalRetry(appContext)
 
     fun deleteSandboxBlocking(pkg: String, id: String, wipeData: Boolean): Boolean {
         if (!wipeData) return true
@@ -1018,6 +1040,9 @@ class MirageController(private val appContext: Context) {
         val cur = Profiles.get(appContext, pkg) ?: return
         Profiles.put(appContext, pkg, cur.copy(list = cur.list.filter { it.id != id }))
         Profiles.putFields(appContext, pkg, id, null)
+        // the code stays in the used set: a code is never handed out twice (item G)
+        Codes.forgetProfile(appContext, pkg, id)
+        Profiles.syncBoot(appContext)
     }
 
     fun addSandboxProfile(pkg: String, name: String): Profiles.Profile? {
@@ -1025,6 +1050,8 @@ class MirageController(private val appContext: Context) {
         val clean = name.trim().take(40).ifEmpty { "$pkg-${cur.list.size + 1}" }
         val next = Profiles.added(cur, clean)
         val created = next.list.last()
+        // 6.0.0 (G): every new app profile gets its own unused 3-digit code
+        Codes.profile(appContext, pkg, created.id)
         Profiles.put(appContext, pkg, next)
         Profiles.putFields(
             appContext,
@@ -1046,8 +1073,45 @@ class MirageController(private val appContext: Context) {
         )
     }
 
+    /** Shortcut label = full name (item G), e.g. tiktok-ABC-123-456, shortened for the launcher. */
     fun pinShortcut(pkg: String, id: String, name: String): Boolean =
-        Profiles.pinShortcut(appContext, pkg, id, name)
+        Profiles.pinShortcut(appContext, pkg, id, fullName(pkg, id))
+
+    /** Full name of one app profile (item G), e.g. `tiktok-ABC-123-456`. */
+    fun fullName(pkg: String, id: String): String = try {
+        Codes.name(appContext, pkg, id, appLabel(pkg), activePhoneName())
+    } catch (_: Throwable) {
+        id
+    }
+
+    /**
+     * 6.0.0 (G) migration: gives a short code to every existing phone profile, app and app profile,
+     * once. Safe to call on every start: existing codes are kept.
+     */
+    fun migrateCodes() {
+        try {
+            val phones = listPhoneProfiles().map { it.name }
+            val apps = Profiles.apps(appContext)
+            val profiles = ArrayList<Triple<String, String, String>>()
+            for (pkg in apps) Profiles.get(appContext, pkg)?.list?.forEach { profiles.add(Triple(pkg, it.id, it.name)) }
+            Codes.migrate(appContext, phones, apps, profiles)
+        } catch (_: Throwable) {
+        }
+    }
+
+    /** 6.0.0 (D): one repair action - scope, config, slots and hot reload. Blocking. */
+    fun relinkBlocking(): Relink.Out =
+        Relink.relink(appContext, LinkedHashSet(targets) + Profiles.apps(appContext))
+
+    /**
+     * 6.0.0 (E.10): an app that Mirage keeps in scope and that has no profiles yet gets its Main
+     * profile (p0) and its app code, so a newly installed app is usable at once.
+     */
+    fun adoptNewApp(pkg: String) {
+        if (!Profiles.safe(pkg)) return
+        profilesInit(pkg)
+        Codes.app(appContext, pkg)
+    }
 
     fun launchApp(pkg: String): Boolean {
         val li = appContext.packageManager.getLaunchIntentForPackage(pkg) ?: return false

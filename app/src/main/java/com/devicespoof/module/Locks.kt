@@ -16,6 +16,7 @@ object Locks {
     private const val LOC_ON = "lock_loc_on"
     private const val LOC = "lock_loc"
     private const val GUARD = "tw_apps"
+    private const val MON = "mon"
     private val SAFE_TAG = Regex("^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,3}$")
 
     /** Pure (unit-tested): a language tag safe for a shell line. */
@@ -34,6 +35,9 @@ object Locks {
 
     fun guard(ctx: Context) = SpoofSchema.prefs(ctx).getBoolean(GUARD, false)
 
+    /** Live monitor flag: only true while the Live monitor screen is open (off by default). */
+    fun monitorOn(ctx: Context) = SpoofSchema.prefs(ctx).getBoolean(MON, false)
+
     fun setTz(ctx: Context, on: Boolean, tz: String) {
         SpoofSchema.prefs(ctx).edit().putBoolean(TZ_ON, on).putString(TZ, tz.trim()).commit()
         RemotePrefs.locksJson = json(ctx)
@@ -49,24 +53,30 @@ object Locks {
         RemotePrefs.locksJson = json(ctx)
     }
 
+    fun setMonitor(ctx: Context, on: Boolean) {
+        SpoofSchema.prefs(ctx).edit().putBoolean(MON, on).commit()
+        RemotePrefs.locksJson = json(ctx)
+    }
+
     /** Keys a lock currently owns (the editor greys them out). */
     fun lockedKeys(ctx: Context): Set<String> = buildSet {
         if (tz(ctx) != null) add("timezone")
         if (locale(ctx) != null) add("locale")
     }
 
-    fun json(ctx: Context): String = make(tz(ctx), locale(ctx), guard(ctx)).toString()
+    fun json(ctx: Context): String = make(tz(ctx), locale(ctx), guard(ctx), monitorOn(ctx)).toString()
 
     /** Pure (unit-tested). */
-    fun make(tz: String?, locale: String?, guard: Boolean): JSONObject = JSONObject().apply {
+    fun make(tz: String?, locale: String?, guard: Boolean, mon: Boolean = false): JSONObject = JSONObject().apply {
         if (tz != null) put("timezone", tz)
         if (locale != null) put("locale", locale)
         if (guard) put("_tw_apps", "1")
+        if (mon) put("_mon", "1")
     }
 
     /** Pure (unit-tested): the locks win over a profile's own values. */
     fun overlay(fields: MutableMap<String, String>, locks: JSONObject) {
-        for (k in listOf("timezone", "locale", "_tw_apps")) {
+        for (k in listOf("timezone", "locale", "_tw_apps", "_mon")) {
             val v = locks.optString(k, "")
             if (v.isNotEmpty()) fields[k] = v
         }

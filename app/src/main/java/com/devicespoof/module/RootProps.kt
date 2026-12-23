@@ -19,6 +19,9 @@ object RootProps {
     const val MOD_ID = "mirage_props"
     const val MOD_DIR = "/data/adb/modules/$MOD_ID"
 
+    /** Default limit for one root script. Long jobs (tar, restorecon of a big dir) pass their own. */
+    const val TIMEOUT_MS = 60_000L
+
     private val partitions = listOf("", "system.", "system_ext.", "product.", "vendor.", "odm.")
 
     /** Props for the enabled Build fields. Pure function (unit-tested). */
@@ -98,6 +101,9 @@ done
 [ -z "${'$'}RP" ] && command -v magisk >/dev/null 2>&1 && RP="magisk resetprop"
 """
 
+    /** Single-quotes a value for the shell (keeps the quoting already used by the saved scripts). */
+    private fun q(s: String): String = "'" + s.replace("'", "'\\''") + "'"
+
     /**
      * Live part (no reboot): saves each prop's real value once into orig.conf, then sets the fakes
      * in memory right now. New app processes only see them after zygote reloads ([softRestart]).
@@ -107,8 +113,9 @@ done
         append("[ -z \"${'$'}RP\" ] && { echo MIRAGE_NORP; exit 0; }\n")
         append("touch $MOD_DIR/orig.conf\n")
         for ((k, v) in props) {
-            append("grep -q '^$k=' $MOD_DIR/orig.conf || echo \"$k=${'$'}(getprop $k)\" >> $MOD_DIR/orig.conf\n")
-            append("${'$'}RP -n '$k' '${v.replace("'", "'\\''")}'\n")
+            // save the real value once, quoted, and keep empty values restorable ("k=")
+            append("grep -q '^$k=' $MOD_DIR/orig.conf 2>/dev/null || { o=\"${'$'}(getprop '$k')\"; printf '%s=%s\\n' '$k' \"${'$'}o\" >> $MOD_DIR/orig.conf; }\n")
+            append("${'$'}RP -n ${q(k)} ${q(v)} || echo \"MIRAGE_WARN $k\"\n")
         }
         append("echo MIRAGE_OK\n")
     }
@@ -117,7 +124,8 @@ done
     fun liveRestoreScript(): String = buildString {
         append(FIND_RP)
         append("if [ -n \"${'$'}RP\" ] && [ -f $MOD_DIR/orig.conf ]; then\n")
-        append("  while IFS='=' read -r k v; do [ -n \"${'$'}k\" ] && [ -n \"${'$'}v\" ] && ${'$'}RP -n \"${'$'}k\" \"${'$'}v\"; done < $MOD_DIR/orig.conf\n")
+        // an empty saved value is a real value too: it must be put back, not skipped
+        append("  while IFS='=' read -r k v; do [ -n \"${'$'}k\" ] && ${'$'}RP -n \"${'$'}k\" \"${'$'}v\"; done < $MOD_DIR/orig.conf\n")
         append("fi\n")
         append("rm -rf $MOD_DIR\necho MIRAGE_OK\n")
     }
@@ -161,15 +169,47 @@ done
         return Result(out.contains("MIRAGE_OK"), true, props.size)
     }
 
-    /** Runs [script] as root; null when su is missing or was denied. */
-    internal fun runSu(script: String): String? = try {
+    /**
+     * Runs [script] as root; null when su is missing, was denied, or the script ran too long.
+     *
+     * The output is read on its own thread and the process is killed at the deadline. Reading the
+     * output on the caller thread (the old code) can block for ever when a script waits on input,
+     * so the timeout never fired.
+     */
+    internal fun runSu(script: String, timeoutMs: Long = TIMEOUT_MS): String? = try {
         val p = ProcessBuilder("su").redirectErrorStream(true).start()
-        p.outputStream.bufferedWriter().use { it.write(script); it.write("\nexit\n") }
-        val text = p.inputStream.bufferedReader().readText()
-        if (!p.waitFor(20, TimeUnit.SECONDS)) {
-            p.destroy()
+        try {
+            p.outputStream.bufferedWriter().use {
+                it.write(script)
+                it.write("\nexit\n")
+            }
+        } catch (_: Throwable) {
+        }
+        val out = StringBuilder()
+        val reader = Thread {
+            try {
+                p.inputStream.bufferedReader().use { r ->
+                    val buf = CharArray(8192)
+                    while (true) {
+                        val n = r.read(buf)
+                        if (n < 0) break
+                        synchronized(out) { out.appendRange(buf, 0, n) }
+                    }
+                }
+            } catch (_: Throwable) {
+            }
+        }
+        reader.isDaemon = true
+        reader.name = "mirage-su"
+        reader.start()
+        if (!p.waitFor(timeoutMs, TimeUnit.MILLISECONDS)) {
+            try { p.destroyForcibly() } catch (_: Throwable) {}
             null
-        } else if (p.exitValue() != 0 && !text.contains("MIRAGE_OK")) null else text
+        } else {
+            try { reader.join(1500) } catch (_: InterruptedException) {}
+            val text = synchronized(out) { out.toString() }
+            if (p.exitValue() != 0 && !text.contains("MIRAGE_OK")) null else text
+        }
     } catch (_: Throwable) {
         null
     }

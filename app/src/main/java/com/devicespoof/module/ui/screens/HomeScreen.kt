@@ -3,6 +3,7 @@ package com.devicespoof.module.ui.screens
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -110,10 +112,16 @@ fun HomeScreen(
     onToggleTheme: () -> Unit,
     onSetLanguage: (String) -> Unit,
     onOpenSettings: () -> Unit,
-    onOpenHelp: () -> Unit
+    onOpenHelp: () -> Unit,
+    // 6.0.0 (D): pull-to-refresh re-links scope, config and slots; no extra button
+    onRelink: () -> Unit = {},
+    // 6.0.0 (A): Phone locks moved up here, from Settings
+    onSetTimeLock: (Boolean, String) -> Unit = { _, _ -> },
+    onSetLanguageLock: (Boolean, String) -> Unit = { _, _ -> }
 ) {
     val sem = MirageThemeTokens.colors
     var showLangSheet by remember { mutableStateOf(false) }
+    var lockPicker by remember { mutableStateOf<String?>(null) } // "tz" | "loc"
     var showNewDialog by remember { mutableStateOf(false) }
     var menuProfile by remember { mutableStateOf<ProfileSummary?>(null) }
     var renameProfile by remember { mutableStateOf<ProfileSummary?>(null) }
@@ -177,6 +185,12 @@ fun HomeScreen(
                 .fillMaxSize(),
             contentAlignment = Alignment.TopCenter
         ) {
+            // 6.0.0 (D): the single repair action - pull down on Home
+            androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+                isRefreshing = state.relinkBusy,
+                onRefresh = onRelink,
+                modifier = Modifier.fillMaxSize()
+            ) {
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
@@ -187,13 +201,20 @@ fun HomeScreen(
             ) {
                 // Hero Status Card
                 item(key = "hero") {
+                    // 6.0.0 (D): the hero card flashes green after a successful re-link, red with the reason after a failure
+                    val flashOk = state.relinkMessage != null && state.relinkOk == true
+                    val flashBad = state.relinkMessage != null && state.relinkOk == false
                     val heroContainer = when {
+                        flashOk -> sem.okContainer
+                        flashBad -> sem.badContainer
                         !state.masterOn -> null
                         !state.lspConnected -> sem.badContainer
                         state.lastStatus == null -> sem.warnContainer
                         else -> sem.okContainer
                     }
                     val heroOn = when {
+                        flashOk -> sem.onOkContainer
+                        flashBad -> sem.onBadContainer
                         !state.masterOn -> MaterialTheme.colorScheme.onSurface
                         !state.lspConnected -> sem.onBadContainer
                         state.lastStatus == null -> sem.onWarnContainer
@@ -262,6 +283,57 @@ fun HomeScreen(
                                 neutral = !state.systemWide,
                                 label = if (state.systemWide) T("全局模式开", "System-wide on")
                                 else T("全局模式关", "System-wide off")
+                            )
+                        }
+
+                        // 6.0.0 (A): Phone locks (Language + Time) now lives in this top card
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            text = T("手机锁定", "Phone locks"),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = heroOn
+                        )
+                        listOf(
+                            Triple("loc", T("语言", "Language"), state.lockLocOn to state.lockLoc),
+                            Triple("tz", T("时间", "Time"), state.lockTzOn to state.lockTz)
+                        ).forEach { (kind, label, st) ->
+                            val (on, value) = st
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { lockPicker = kind }
+                                    .padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                                        color = if (on) heroOn else heroOn.copy(alpha = 0.55f)
+                                    )
+                                    Text(
+                                        text = value.ifEmpty { T("点按选择", "Tap to pick") },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = heroOn.copy(alpha = 0.7f)
+                                    )
+                                }
+                                MirageSwitch(
+                                    checked = on,
+                                    onCheckedChange = { c ->
+                                        if (c && value.isEmpty()) lockPicker = kind
+                                        else if (kind == "tz") onSetTimeLock(c, value) else onSetLanguageLock(c, value)
+                                    },
+                                    description = label
+                                )
+                            }
+                        }
+
+                        if (state.relinkMessage != null) {
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = state.relinkMessage,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = heroOn
                             )
                         }
 
@@ -353,6 +425,37 @@ fun HomeScreen(
                 }
 
                 item(key = "bottom_spacer") { Spacer(Modifier.height(24.dp)) }
+            }
+            }
+        }
+    }
+
+    // 6.0.0 (A): language / time lock pickers, moved here with the card
+    lockPicker?.let { kind ->
+        MirageBottomSheet(
+            title = if (kind == "tz") T("锁定时间", "Lock time") else T("锁定语言", "Lock language"),
+            onDismiss = { lockPicker = null }
+        ) {
+            val rows = remember(kind) {
+                com.devicespoof.module.Presets.countries
+                    .map { c -> c.label to (if (kind == "tz") c.timezone else c.locale) }
+                    .filter { it.second.isNotEmpty() }
+                    .distinctBy { it.second }
+                    .sortedBy { it.first }
+            }
+            androidx.compose.foundation.lazy.LazyColumn(modifier = Modifier.heightIn(max = 520.dp)) {
+                items(rows.size) { i ->
+                    val (lbl, v) = rows[i]
+                    val cur = if (kind == "tz") state.lockTz else state.lockLoc
+                    SheetActionRow(
+                        icon = if (cur == v) Icons.Rounded.CheckCircle else Icons.Rounded.Language,
+                        label = "$lbl · $v",
+                        onClick = {
+                            lockPicker = null
+                            if (kind == "tz") onSetTimeLock(true, v) else onSetLanguageLock(true, v)
+                        }
+                    )
+                }
             }
         }
     }

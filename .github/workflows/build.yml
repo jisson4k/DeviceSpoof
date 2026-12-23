@@ -20,7 +20,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  GRADLE_VERSION: "8.11.1"
+  # Mirage 6.0.0: compileSdk 37 + libxposed 102 need AGP 9.4.1 (Gradle 9.6.0, JDK 17, build-tools 37.0.0)
+  GRADLE_VERSION: "9.6.0"
 
 jobs:
   build:
@@ -79,14 +80,33 @@ jobs:
             echo "::warning::Signing secrets not found; release APK will not be built"
           fi
 
+      # The runner image ships the Android SDK but not sdkmanager on PATH; see tools/ci_sdk.sh.
+      - name: Install platform + build-tools 37
+        run: bash tools/ci_sdk.sh
+
       - name: Brand logos (Simple Icons, CC0)
         run: bash tools/gen_logos.sh
 
+      # The Gradle home cache is restored between runs and can hold a negative answer for a plugin
+      # published minutes ago. --refresh-dependencies makes Gradle ask the repositories again.
       - name: Unit tests
-        run: gradle testDebugUnitTest --stacktrace --no-daemon
+        run: gradle testDebugUnitTest --refresh-dependencies --stacktrace --no-daemon
 
       - name: Build debug APK
         run: gradle assembleDebug --stacktrace --no-daemon
+
+      # 6.1.0 (B): generated brand logos are loaded by name, so resource shrinking removed them in
+      # 6.0.0 and only first-letter tiles showed. keep.xml now protects them; this step proves that
+      # the logos really are inside the APK.
+      - name: Verify brand logos in the APK
+        run: |
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          APK=$(ls app/build/outputs/apk/debug/*.apk | head -1)
+          n=$("$BT/aapt2" dump resources "$APK" | grep -c 'drawable/logo_' || true)
+          m=$("$BT/aapt2" dump resources "$APK" | grep -c 'drawable/ic_brand_' || true)
+          echo "logo drawables in APK: $n, ic_brand drawables in APK: $m"
+          [ "$n" -ge 20 ] || { echo "FAIL: brand logos missing from the APK"; exit 1; }
+          [ "$m" -ge 20 ] || { echo "FAIL: ic_brand logos missing from the APK"; exit 1; }
 
       - name: Build signed release APK
         if: steps.sign.outputs.signed == 'true'

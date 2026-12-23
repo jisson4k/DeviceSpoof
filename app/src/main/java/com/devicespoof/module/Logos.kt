@@ -26,10 +26,12 @@ object Logos {
 
     fun slug(vararg names: String): String? = names.firstNotNullOfOrNull { SLUG[it.trim().lowercase()] }
 
-    /** Drawable id of the brand's logo, 0 when CI couldn't fetch one. */
+    /** Drawable id of the brand's logo, 0 when CI couldn't fetch one. Tries both CI file names. */
     fun res(ctx: Context, vararg names: String): Int {
         val s = slug(*names) ?: return 0
-        return ctx.resources.getIdentifier("logo_$s", "drawable", ctx.packageName)
+        val r = ctx.resources
+        return r.getIdentifier("logo_$s", "drawable", ctx.packageName)
+            .takeIf { it != 0 } ?: r.getIdentifier("ic_brand_$s", "drawable", ctx.packageName)
     }
 
     fun color(vararg names: String): Int? = slug(*names)?.let { COLOR[it] }?.let { Color.parseColor(it) }

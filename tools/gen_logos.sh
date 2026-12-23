@@ -37,9 +37,14 @@ for s in apple samsung google xiaomi huawei honor oneplus motorola sony asus len
     svg=$(fetch "https://cdn.jsdelivr.net/npm/simple-icons@${ver}/icons/${s}.svg") && break
     svg=""
   done
-  if [ -n "$svg" ] && write_vector "$svg" "$OUT/logo_${s}.xml"; then n=$((n+1)); echo "logo: $s"; else echo "logo: no $s"; fi
+  if [ -n "$svg" ] && write_vector "$svg" "$OUT/logo_${s}.xml"; then
+    # same vector under the legacy name the tiles used before 6.1.0
+    write_vector "$svg" "$OUT/ic_brand_${s}.xml" || true
+    n=$((n+1)); echo "logo: $s"
+  else echo "logo: no $s"; fi
 done
 echo "logos written: $n"
+echo "logo files in res/drawable: $(ls "$OUT"/logo_*.xml 2>/dev/null | wc -l)"
 
 m=0
 for i in smartphone sim_card wifi apps settings content_copy casino check_circle cancel do_not_disturb_on refresh add; do

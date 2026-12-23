@@ -30,6 +30,19 @@ class SysTimeTest {
         SysTime.setScript("x; rm -rf /", "0")
     }
 
+    @Test fun bootScriptKeepsTheLockedZone() {
+        val s = SysTime.bootScript("America/New_York")
+        assertTrue(s.startsWith("#!/system/bin/sh"))
+        assertTrue(s.contains("auto_time_zone 0"))
+        assertTrue(s.contains("setprop persist.sys.timezone 'America/New_York'"))
+        assertTrue(s.contains("sys.boot_completed"))
+        assertTrue(s.contains("tz.log"))
+    }
+
+    @Test(expected = IllegalArgumentException::class) fun bootScriptRejectsBadZone() {
+        SysTime.bootScript("x; reboot")
+    }
+
     @Test fun parseReadsValues() {
         val out = "MIRAGE_TZ=Africa/Algiers\nMIRAGE_AUTO=1\n"
         assertEquals("Africa/Algiers", SysTime.parse(out, "MIRAGE_TZ"))
