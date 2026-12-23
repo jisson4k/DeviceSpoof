@@ -11,6 +11,9 @@ import org.json.JSONObject
  * 配置读取通道（远程偏好不可用时的兜底）。
  * 被 Hook 的应用通过 contentResolver.call("content://com.devicespoof.module.config", "config", 包名, ...)
  * 拿到配置 JSON：优先返回该包名的单独配置，没有则返回默认配置。
+ *
+ * 6.1.2: also the live-monitor transport. A hooked app calls method "monitor_event" with its batch JSON;
+ * the provider stores it only while the monitor is on (see MonitorStore).
  */
 class ConfigProvider : ContentProvider() {
 
@@ -18,6 +21,17 @@ class ConfigProvider : ContentProvider() {
 
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle? {
         val out = Bundle()
+        // 6.1.2: live-monitor batches from hooked apps. Stored only while the monitor is on.
+        if (method == MonitorStore.METHOD) {
+            val ok = context?.let { MonitorStore.append(it, arg.orEmpty()) } == true
+            out.putString("value", if (ok) "ok" else "off")
+            return out
+        }
+        if (method == MonitorStore.CLEAR) {
+            context?.let { MonitorStore.clear(it) }
+            out.putString("value", "ok")
+            return out
+        }
         if (method == "config") {
             val ctx = context ?: return out
             val prefs = SpoofSchema.prefs(ctx)
