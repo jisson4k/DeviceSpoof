@@ -140,6 +140,9 @@ ON=$(probe)
 echo "monitor on inject: $ON"
 echo "$ON" | grep -q 'value=ok' || { echo "FAIL: the provider did not store the event with the monitor on: $(texts)"; exit 1; }
 sleep 8; dump
+echo "mirage pid: $(adb shell pidof $PKG || echo none)"
+adb shell dumpsys window | grep -m1 'mCurrentFocus' || true
+adb logcat -b crash -d | tail -30 || true
 find 'mirageprobe' 8 || { echo 'FAIL: the hooked app is missing from the monitor'; exit 1; }
 echo "OK monitor shows the hooked app"
 home || true
