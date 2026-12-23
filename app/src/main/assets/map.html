@@ -4,53 +4,190 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>选择坐标</title>
-<link rel="stylesheet" href="leaflet/leaflet.css">
 <style>
-  html, body, #map { margin: 0; padding: 0; height: 100%; width: 100%; background: #1A1D24; }
-  .leaflet-container { background: #1A1D24; font-family: sans-serif; }
-  .leaflet-control-attribution { font-size: 9px; }
-  .tip {
-    position: absolute; left: 8px; bottom: 8px; z-index: 1000;
-    background: rgba(15,17,21,.82); color: #F2F5FA; font-size: 11px;
-    padding: 4px 8px; border-radius: 6px; pointer-events: none;
+  html, body { margin: 0; padding: 0; height: 100%; width: 100%; background: #1A1D24; overflow: hidden; }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+  .hud {
+    position: absolute; left: 8px; bottom: 8px; z-index: 10;
+    background: rgba(15,17,21,.86); color: #F2F5FA; font-size: 11px; font-family: sans-serif;
+    padding: 5px 9px; border-radius: 7px; pointer-events: none;
+  }
+  .zoom { position: absolute; right: 8px; bottom: 8px; z-index: 10; display: flex; gap: 6px; }
+  .zoom button {
+    width: 34px; height: 34px; border: 1px solid #2C3240; border-radius: 9px;
+    background: #14171D; color: #F2F5FA; font-size: 17px; line-height: 1;
   }
 </style>
 </head>
 <body>
-<div id="map"></div>
-<div class="tip">点击地图或拖动标记选点（瓦片需联网，无网时仍可选点）</div>
-<script src="leaflet/leaflet.js"></script>
+<canvas id="map"></canvas>
+<div class="hud" id="hud">点击地图选点 · 离线</div>
+<div class="zoom">
+  <button id="zin" aria-label="zoom in">+</button>
+  <button id="zout" aria-label="zoom out">−</button>
+</div>
+<script src="worldmap.js"></script>
 <script>
-  var map = L.map('map', { zoomControl: true, attributionControl: true }).setView([35.0, 105.0], 3);
-  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    maxZoom: 19,
-    attribution: '&copy; OpenStreetMap'
-  }).addTo(map);
-  var marker = null;
-  function notify(lat, lng) {
-    try { if (window.AndroidBridge && window.AndroidBridge.onPick) window.AndroidBridge.onPick(lat, lng); } catch (e) {}
+  var cv = document.getElementById('map');
+  var ctx = cv.getContext('2d');
+  var hud = document.getElementById('hud');
+  var W = 0, H = 0, dpr = 1;
+  var LAND = window.WORLD || [];
+  // View: centre in degrees, then pixels per degree.
+  var view = { lon: 105.0, lat: 20.0, ppd: 2.0 };
+  var MIN_PPD = 0.5, MAX_PPD = 60.0;
+  var marker = null;   // {lat, lon}
+  var highlight = false;
+
+  function resize() {
+    dpr = window.devicePixelRatio || 1;
+    W = cv.clientWidth || window.innerWidth;
+    H = cv.clientHeight || window.innerHeight;
+    cv.width = Math.round(W * dpr);
+    cv.height = Math.round(H * dpr);
+    draw();
   }
-  function put(lat, lng, moveView, zoom) {
-    if (marker === null) {
-      marker = L.marker([lat, lng], { draggable: true }).addTo(map);
-      marker.on('dragend', function () {
-        var p = marker.getLatLng();
-        notify(p.lat, p.lng);
-      });
-    } else {
-      marker.setLatLng([lat, lng]);
+
+  function toX(lon) { return (lon - view.lon) * view.ppd + W / 2; }
+  function toY(lat) { return (view.lat - lat) * view.ppd + H / 2; }
+  function toLon(x) { return view.lon + (x - W / 2) / view.ppd; }
+  function toLat(y) { return view.lat - (y - H / 2) / view.ppd; }
+
+  // Fit the whole world on first open (a low zoom world map, no network).
+  function fitWorld() {
+    var s = Math.min(W / 360, H / 170);
+    view.ppd = Math.max(MIN_PPD, Math.min(MAX_PPD, s));
+    view.lon = 0; view.lat = 0;
+    draw();
+  }
+
+  function clampView() {
+    view.ppd = Math.max(MIN_PPD, Math.min(MAX_PPD, view.ppd));
+    var halfLon = (W / 2) / view.ppd;
+    var halfLat = (H / 2) / view.ppd;
+    if (halfLon >= 180) view.lon = 0; else view.lon = Math.max(-180 + halfLon, Math.min(180 - halfLon, view.lon));
+    if (halfLat >= 85) view.lat = 0; else view.lat = Math.max(-85 + halfLat, Math.min(85 - halfLat, view.lat));
+  }
+
+  function draw() {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = '#1A1D24';
+    ctx.fillRect(0, 0, W, H);
+
+    // graticule every 30 degrees
+    ctx.strokeStyle = '#252B36';
+    ctx.lineWidth = 1;
+    for (var lon = -180; lon <= 180; lon += 30) {
+      var x = Math.round(toX(lon)) + 0.5;
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
     }
-    if (moveView) map.setView([lat, lng], zoom || map.getZoom());
+    for (var lat = -60; lat <= 60; lat += 30) {
+      var y = Math.round(toY(lat)) + 0.5;
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+    }
+
+    // land
+    ctx.fillStyle = '#2C3542';
+    ctx.strokeStyle = '#3C4757';
+    ctx.lineWidth = 0.7;
+    for (var i = 0; i < LAND.length; i++) {
+      var ring = LAND[i];
+      ctx.beginPath();
+      for (var j = 0; j < ring.length; j++) {
+        var px = toX(ring[j][0]), py = toY(ring[j][1]);
+        if (j === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+      if (view.ppd > 6) ctx.stroke();
+    }
+
+    // marker
+    if (marker) {
+      var mx = toX(marker.lon), my = toY(marker.lat);
+      ctx.strokeStyle = '#4F8CFF';
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(mx, 0); ctx.lineTo(mx, H); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, my); ctx.lineTo(W, my); ctx.stroke();
+      ctx.fillStyle = '#4F8CFF';
+      ctx.beginPath(); ctx.arc(mx, my, 7, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath(); ctx.arc(mx, my, 3, 0, Math.PI * 2); ctx.fill();
+    }
   }
-  map.on('click', function (e) {
-    put(e.latlng.lat, e.latlng.lng, false);
-    notify(e.latlng.lat, e.latlng.lng);
+
+  function notify() {
+    if (!marker) return;
+    hud.textContent = marker.lat.toFixed(4) + ', ' + marker.lon.toFixed(4);
+    try {
+      if (window.AndroidBridge && window.AndroidBridge.onPick) {
+        window.AndroidBridge.onPick(marker.lat, marker.lon);
+      }
+    } catch (e) {}
+  }
+
+  function setMarker(lat, lon) {
+    lat = Math.max(-85, Math.min(85, Number(lat)));
+    lon = Math.max(-180, Math.min(180, Number(lon)));
+    if (!isFinite(lat) || !isFinite(lon)) return;
+    marker = { lat: lat, lon: lon };
+    draw();
+    notify();
+  }
+
+  // ---- touch / mouse: drag pans, a tap picks a point
+  var drag = null;
+  function pos(e) {
+    var t = (e.touches && e.touches[0]) || (e.changedTouches && e.changedTouches[0]) || e;
+    var r = cv.getBoundingClientRect();
+    return { x: t.clientX - r.left, y: t.clientY - r.top };
+  }
+  cv.addEventListener('pointerdown', function (e) {
+    drag = { x: e.clientX, y: e.clientY, lon: view.lon, lat: view.lat, moved: false };
+    cv.setPointerCapture(e.pointerId);
   });
-  // 供 Android 调用：设置标记点（search 命中 / 初始坐标）
-  window.setPoint = function (lat, lng, zoom, moveView) {
-    put(Number(lat), Number(lng), moveView !== false, zoom ? Number(zoom) : 12);
+  cv.addEventListener('pointermove', function (e) {
+    if (!drag) return;
+    var dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (Math.abs(dx) > 4 || Math.abs(dy) > 4) drag.moved = true;
+    if (!drag.moved) return;
+    view.lon = drag.lon - dx / view.ppd;
+    view.lat = drag.lat + dy / view.ppd;
+    clampView();
+    draw();
+  });
+  cv.addEventListener('pointerup', function (e) {
+    if (drag && !drag.moved) {
+      var p = pos(e);
+      setMarker(toLat(p.y), toLon(p.x));
+    }
+    drag = null;
+  });
+  cv.addEventListener('pointercancel', function () { drag = null; });
+
+  // zoom around the centre, or around the point when one is tapped
+  function zoomBy(f) {
+    var before = { lon: view.lon, lat: view.lat };
+    view.ppd *= f;
+    clampView();
+    if (marker) { view.lon = marker.lon; view.lat = marker.lat; }
+    else { view.lon = before.lon; view.lat = before.lat; }
+    clampView();
+    draw();
+  }
+  document.getElementById('zin').addEventListener('click', function () { zoomBy(1.6); });
+  document.getElementById('zout').addEventListener('click', function () { zoomBy(1 / 1.6); });
+
+  // Called from Android: set or move the point.
+  window.setPoint = function (lat, lon, zoom, moveView) {
+    setMarker(lat, lon);
+    if (moveView !== false) { view.lon = marker.lon; view.lat = marker.lat; clampView(); draw(); }
   };
+  window.fitWorld = fitWorld;
+  window.addEventListener('resize', resize);
   window.mapReady = true;
+  resize();
+  fitWorld();
 </script>
 </body>
 </html>

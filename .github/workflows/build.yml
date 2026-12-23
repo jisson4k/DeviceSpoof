@@ -93,6 +93,19 @@ jobs:
       - name: Build debug APK
         run: gradle assembleDebug --stacktrace --no-daemon
 
+      # 6.1.0 (B): generated brand logos are loaded by name, so resource shrinking removed them in
+      # 6.0.0 and only first-letter tiles showed. keep.xml now protects them; this step proves that
+      # the logos really are inside the APK.
+      - name: Verify brand logos in the APK
+        run: |
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          APK=$(ls app/build/outputs/apk/debug/*.apk | head -1)
+          n=$("$BT/aapt2" dump resources "$APK" | grep -c 'drawable/logo_' || true)
+          m=$("$BT/aapt2" dump resources "$APK" | grep -c 'drawable/ic_brand_' || true)
+          echo "logo drawables in APK: $n, ic_brand drawables in APK: $m"
+          [ "$n" -ge 20 ] || { echo "FAIL: brand logos missing from the APK"; exit 1; }
+          [ "$m" -ge 20 ] || { echo "FAIL: ic_brand logos missing from the APK"; exit 1; }
+
       - name: Build signed release APK
         if: steps.sign.outputs.signed == 'true'
         run: gradle assembleRelease --stacktrace --no-daemon

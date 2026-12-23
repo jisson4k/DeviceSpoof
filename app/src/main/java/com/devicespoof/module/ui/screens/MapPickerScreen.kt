@@ -92,15 +92,16 @@ fun MapPickerScreen(
             setBackgroundColor(android.graphics.Color.parseColor("#1A1D24"))
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
-            settings.cacheMode = WebSettings.LOAD_DEFAULT
-            // 6.0.0 (H): leaflet.js and the tiles load from the asset folder; keep file access on
+            settings.cacheMode = WebSettings.LOAD_NO_CACHE
+            // 6.1.0 (C): the map is fully offline (assets/map.html + assets/worldmap.js).
+            // File access on, every network load blocked: the map can never ask for a tile.
             settings.allowFileAccess = true
             settings.allowContentAccess = true
+            settings.blockNetworkLoads = true
             settings.loadWithOverviewMode = true
             settings.useWideViewPort = true
             settings.builtInZoomControls = false
             settings.displayZoomControls = false
-            settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
         }
     }
 
@@ -114,13 +115,18 @@ fun MapPickerScreen(
         webView.webViewClient = object : WebViewClient() {
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
-                val safeLat = if (initialLat in -85.0..85.0) initialLat else 35.0
-                val safeLon = if (initialLon in -180.0..180.0) initialLon else 105.0
-                val zoom = if (initialLat in -80.0..80.0) 11 else 4
-                view?.evaluateJavascript(
-                    "window.setPoint && window.setPoint(${fmt(safeLat)}, ${fmt(safeLon)}, $zoom, true);",
-                    null
-                )
+                // No usable point yet (0,0 means "empty" in the per-app editor): show the whole
+                // offline world map instead of a marker in the Gulf of Guinea.
+                val hasPoint = initialLat in -90.0..90.0 && initialLon in -180.0..180.0 &&
+                    (initialLat != 0.0 || initialLon != 0.0)
+                if (hasPoint) {
+                    view?.evaluateJavascript(
+                        "window.setPoint && window.setPoint(${fmt(initialLat)}, ${fmt(initialLon)}, 0, true);",
+                        null
+                    )
+                } else {
+                    view?.evaluateJavascript("window.fitWorld && window.fitWorld();", null)
+                }
             }
         }
         webView.loadUrl("file:///android_asset/map.html")
@@ -146,7 +152,7 @@ fun MapPickerScreen(
     }
 
     Column(modifier = Modifier.fillMaxSize().background(sem.canvas)) {
-        MirageTopAppBar(title = T("GPS 地图选点", "GPS map picker"), onBack = onBack)
+        MirageTopAppBar(title = T("GPS 地图选点（离线）", "GPS map picker (offline)"), onBack = onBack)
 
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             Column(
@@ -218,7 +224,7 @@ fun MapPickerScreen(
                     }
                 }
 
-                // Embedded Leaflet map (same asset & bridge as MainActivity.kt)
+                // Offline world map (canvas, assets/map.html; no tiles, no network)
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -264,8 +270,8 @@ fun MapPickerScreen(
                 } else {
                     Text(
                         text = T(
-                            "点击地图或拖动标记选点；无网时仍可选点与搜索离线地名。",
-                            "Tap the map or drag the marker. Tiles need internet; picking & search work offline."
+                            "离线地图：点地图选点，拖动平移，+ / − 缩放。不需要网络。",
+                            "Offline map: tap to pick a point, drag to pan, + / − to zoom. No network needed."
                         ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant

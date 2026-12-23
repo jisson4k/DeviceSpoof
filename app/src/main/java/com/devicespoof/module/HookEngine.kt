@@ -399,12 +399,21 @@ class HookEngine(
     /** Real values seen before faking (real -> field): an app served one of these is a leak in the monitor. */
     private val realValues = java.util.concurrent.ConcurrentHashMap<String, String>()
 
+    /** 6.1.0: the live monitor is off unless the app's Live monitor screen is open (locks flag `_mon`). */
+    private fun monitorWanted(): Boolean {
+        if (monitorPkg == null) return false
+        val on = try { fields["_mon"] == "1" } catch (_: Throwable) { false }
+        if (!on && Monitor.running) Monitor.stop()
+        return on
+    }
+
     private fun watched(exec: Executable, inner: XposedInterface.Hooker): XposedInterface.Hooker {
         val pkg = (monitorPkg ?: return inner) + "#" + (fields["_profile"] ?: "")
         val where = "${exec.declaringClass?.simpleName}.${exec.name}"
         return object : XposedInterface.Hooker {
             override fun intercept(chain: XposedInterface.Chain): Any? {
                 val r = inner.intercept(chain)
+                if (!monitorWanted()) return r
                 try {
                     val s = when (r) { is String -> r; is Number -> r.toString(); is CharSequence -> r.toString(); else -> null }
                     val key = if (s != null) fakeValues()[s] else null

@@ -198,6 +198,7 @@ fun MirageApp(
                     onSetLanguageLock = { on, v -> viewModel.setLanguageLock(on, v) },
                     onToggleAutoScope = { viewModel.toggleAutoScope(it) },
                     onOpenExcludes = { navController.navigate("pick_exclude") },
+                    onSetMonitorActive = { viewModel.setMonitorActive(it) },
                     onToggleMonitorPause = { viewModel.toggleMonitorPause() },
                     onClearMonitor = { viewModel.clearMonitor() },
                     onSetMonitorFilter = { viewModel.setMonitorFilter(it) },

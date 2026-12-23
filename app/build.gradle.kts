@@ -21,8 +21,8 @@ android {
         minSdk = 29
         // Kept at 35 on purpose: targetSdk 37 changes memory limits and Keystore key limits for the app.
         targetSdk = 35
-        versionCode = 40
-        versionName = "6.0.0"
+        versionCode = 41
+        versionName = "6.1.0"
     }
 
     // release 签名：只有存在 KEYSTORE_FILE 环境变量且文件存在时才启用（GitHub Actions 通过 Secrets 提供）

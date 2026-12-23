@@ -67,6 +67,8 @@ data class MirageUiState(
     val sandboxRefreshTick: Int = 0,
 
     // Monitor
+    /** 6.1.0: the live monitor only runs while its own screen is open; it is off by default. */
+    val monitorActive: Boolean = false,
     val monitorPaused: Boolean = false,
     val monitorFilterPkg: String? = null,
     val monitorQuery: String = "",
@@ -200,6 +202,7 @@ class MirageViewModel(application: Application) : AndroidViewModel(application) 
 
     fun onPause() {
         stopBoardPolling()
+        setMonitorActive(false)
         if (controller.viewingPhone != null || controller.editingApp != null || _state.value.fields.isNotEmpty()) {
             saveQuiet()
         }
@@ -1038,9 +1041,9 @@ class MirageViewModel(application: Application) : AndroidViewModel(application) 
         boardJob = viewModelScope.launch {
             while (true) {
                 pollBoardOnce()
-                pollMonitorOnce()
-                // 6.0.0 (C): lower polling, the status board does not need 2 s beats
-                delay(3000L)
+                if (_state.value.monitorActive) pollMonitorOnce()
+                // 6.1.0: a slower board, and the monitor is polled only while its screen is open
+                delay(5000L)
             }
         }
     }
@@ -1098,7 +1101,7 @@ class MirageViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private fun pollMonitorOnce() {
-        if (_state.value.monitorPaused) return
+        if (!_state.value.monitorActive || _state.value.monitorPaused) return
         val since = monSince
         viewModelScope.launch(Dispatchers.IO) {
             val r = Status.readEvents(getApplication<Application>().contentResolver, since) ?: return@launch
@@ -1136,6 +1139,25 @@ class MirageViewModel(application: Application) : AndroidViewModel(application) 
                 }
             }
         }
+    }
+
+    /**
+     * Opens or closes the live monitor. While it is on, the hooks in every scoped app keep a small
+     * read counter and send a batch every 30 s; while it is off they do nothing at all.
+     */
+    fun setMonitorActive(on: Boolean) {
+        if (_state.value.monitorActive == on) return
+        val app = getApplication<Application>()
+        if (Locks.monitorOn(app) == on) {
+            _state.update { it.copy(monitorActive = on) }
+            return
+        }
+        Locks.setMonitor(app, on)
+        _state.update { it.copy(monitorActive = on) }
+        viewModelScope.launch(Dispatchers.IO) {
+            controller.publishSaved()
+        }
+        if (!on) clearMonitor()
     }
 
     fun toggleMonitorPause() {

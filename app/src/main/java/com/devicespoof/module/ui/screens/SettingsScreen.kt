@@ -98,6 +98,7 @@ fun SettingsScreen(
     onToggleSystemWide: (Boolean) -> Unit,
     onToggleAutoScope: (Boolean) -> Unit,
     onOpenExcludes: () -> Unit,
+    onSetMonitorActive: (Boolean) -> Unit,
     onToggleMonitorPause: () -> Unit,
     onClearMonitor: () -> Unit,
     onSetMonitorFilter: (String?) -> Unit,
@@ -122,7 +123,12 @@ fun SettingsScreen(
         onDispose { onStopPolling() }
     }
 
-    var monitorOpen by remember { mutableStateOf(true) }
+    // 6.1.0: the live monitor is off by default and runs only while this section is open
+    var monitorOpen by remember { mutableStateOf(false) }
+    DisposableEffect(monitorOpen) {
+        if (monitorOpen) onSetMonitorActive(true)
+        onDispose { if (monitorOpen) onSetMonitorActive(false) }
+    }
     var beatDetail by remember { mutableStateOf<Pair<String, JSONObject>?>(null) }
     var showExportDialog by remember { mutableStateOf(false) }
     var unlockPick by remember { mutableStateOf<String?>(null) }
@@ -390,6 +396,11 @@ fun SettingsScreen(
                                 Text(T("实时监控", "Live monitor"), style = MaterialTheme.typography.titleSmall)
                                 Text(
                                     T("应用读取了什么，Mirage 给了什么", "What each app read, and what Mirage gave it"),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    T("只在打开这一段时记录（默认关闭，省电降温）", "Records only while this section is open (off by default, cooler)"),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
