@@ -125,11 +125,11 @@ jobs:
         if: github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: mirage_km-v0.1.0-beta
+          TAG: mirage_km-v0.1.1-beta
         run: |
           gh release delete "$TAG" -R "$GITHUB_REPOSITORY" --yes --cleanup-tag 2>/dev/null || true
           gh release create "$TAG" dist/* -R "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" --prerelease \
-            --title "mirage_km v0.1.0 beta (DragonHeart 5.10.240)" \
-            --notes "RAM-only APatch kernel module for Moto g54, kernel 5.10.240-DragonHeart. CRC gate + vermagic asserted green in CI. Beta / review only; owner loads with ctl.sh. Nothing merged."
+            --title "mirage_km v0.1.1 beta (DragonHeart 5.10.240)" \
+            --notes "RAM-only APatch kernel module for Moto g54, kernel 5.10.240-DragonHeart. CRC gate + vermagic asserted green in CI. Beta / review only; owner loads with ctl.sh. v0.1.1: /proc/mirage_km accepts the Mirage KM control line (check-then-apply, whole line refused on any bad token). Nothing merged."
 
