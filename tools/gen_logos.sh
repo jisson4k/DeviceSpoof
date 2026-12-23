@@ -31,7 +31,9 @@ XML
 fetch() { curl -fsSL --max-time 20 "$1" 2>/dev/null; }
 
 n=0
-for s in apple samsung google xiaomi huawei honor oneplus motorola sony asus lenovo htc lg nokia zte tcl meizu oppo vivo realme nothing nubia infinix coolpad gionee poco redmi; do
+# google is NOT generated: Mirage ships the official 4-color G (ic_brand_google.xml and
+# logo_google.xml in the repo). Simple Icons is one white path, which must not overwrite it.
+for s in apple samsung xiaomi huawei honor oneplus motorola sony asus lenovo htc lg nokia zte tcl meizu oppo vivo realme nothing nubia infinix coolpad gionee poco redmi; do
   svg=""
   for ver in 15 14 13 latest; do
     svg=$(fetch "https://cdn.jsdelivr.net/npm/simple-icons@${ver}/icons/${s}.svg") && break
