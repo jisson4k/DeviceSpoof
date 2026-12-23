@@ -14,17 +14,26 @@ It does not contain or build the Android app.
   values and the on/off flag there and reads them back:
 
   ```
-  echo 'model=Motorola moto g84 5G; serial=ZY22ABCDEF; on' > /proc/mirage_km
+  echo 'model=Pixel 8; serial=1A2B3C4D5E; fingerprint=google/...; osrelease=5.10.240-DragonHeart-mirage; nodename=localhost; ostype=Linux; on' > /proc/mirage_km
   echo off > /proc/mirage_km      # restore the real values
   cat /proc/mirage_km
   ```
 
-  Keys: `sysname nodename release version machine model serial fingerprint`,
-  plus the commands `on`, `off`, `reset`. Tokens are split on `;` or newline.
+  Keys (the control-line contract the Mirage KM app's `KmBridge` writes):
+  `model serial fingerprint osrelease nodename version ostype`, plus `machine`
+  and the aliases `release` (= osrelease) and `sysname` (= ostype). Commands:
+  `on`, `off`, `reset`. Tokens are split on `;` or newline. A field you leave
+  out keeps its current value.
 
-  A `release=` value must start with `5.10.240-DragonHeart`. Any other value is
-  refused with `-EINVAL` (and a `dmesg` warning), so `uname -r` always keeps the
-  prefix the scripts check.
+  `cat /proc/mirage_km` answers `state=on|off` and the same keys with the values
+  the kernel is serving, for the app's status card.
+
+  A write is checked before it is applied: an unknown key, a missing `=`, an
+  over-long token or a bad osrelease rejects the WHOLE line with `-EINVAL` (and
+  a `dmesg` warning), and the module keeps serving what it had (fail closed).
+
+  An `osrelease=` value must start with `5.10.240-DragonHeart`. Any other value
+  is refused, so `uname -r` always keeps the prefix the scripts check.
 
 * With the flag on, the module rewrites the fields of `init_uts_ns.name`. That is
   the data the kernel itself returns for `uname(2)` and for
@@ -105,7 +114,7 @@ test.
 ## On the phone (owner)
 
 ```
-su -c 'sh /data/adb/modules/mirage_km/ctl.sh load'
+su -c 'sh /data/adb/modules/mirage_km/ctl.sh load'   # then: open Mirage KM, apply a profile
 su -c 'dmesg | grep -i mirage_km | tail -20'
 su -c 'cat /proc/mirage_km'
 su -c 'sh /data/adb/modules/mirage_km/ctl.sh status'   # saved vs live release

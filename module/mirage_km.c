@@ -119,7 +119,10 @@ static int mirage_set(char *dst, size_t dstsz, const char *val)
 /*
  * One token does one thing:
  *   on | off | reset | <key>=<value>
- * Keys: sysname nodename release version machine model serial fingerprint
+ * Keys (the app's KmBridge contract):
+ *   model serial fingerprint osrelease nodename version ostype
+ *   plus the utsname extras machine, and the aliases release (osrelease) and
+ *   sysname (ostype), which older ctl.sh lines used.
  * Tokens are separated by ';' or newline.
  */
 static int mirage_token(char *tok)
@@ -155,13 +158,13 @@ static int mirage_token(char *tok)
 		return -EINVAL;
 	*val++ = '\0';
 
-	if (!strcmp(tok, "sysname"))
+	if (!strcmp(tok, "ostype") || !strcmp(tok, "sysname"))
 		return mirage_set(st.sysname, UTS_FIELD_LEN, val);
 	if (!strcmp(tok, "nodename"))
 		return mirage_set(st.nodename, UTS_FIELD_LEN, val);
-	if (!strcmp(tok, "release")) {
+	if (!strcmp(tok, "osrelease") || !strcmp(tok, "release")) {
 		if (strncmp(val, MIRAGE_KREL, strlen(MIRAGE_KREL)) != 0) {
-			pr_warn("release=%s refused: must start with %s\n",
+			pr_warn("osrelease=%s refused: must start with %s\n",
 				val, MIRAGE_KREL);
 			return -EINVAL;
 		}
@@ -181,13 +184,89 @@ static int mirage_token(char *tok)
 	return -EINVAL;
 }
 
+typedef int (*mirage_tokfn)(char *tok);
+
+/* Splits buf on ';' / newline and calls fn per token. Stops at the first error. */
+static int mirage_walk(char *buf, size_t len, mirage_tokfn fn)
+{
+	size_t i = 0;
+
+	for (;;) {
+		size_t start = i, n;
+		char tok[FP_LEN + 16];
+		char *p;
+
+		while (i < len && buf[i] != ';' && buf[i] != '\n' &&
+		       buf[i] != '\r')
+			i++;
+		n = i - start;
+		while (i < len && (buf[i] == ';' || buf[i] == '\n' ||
+				   buf[i] == '\r'))
+			i++;
+
+		if (n) {
+			if (n >= sizeof(tok))
+				return -EINVAL;
+			memcpy(tok, buf + start, n);
+			tok[n] = '\0';
+			p = tok;
+			while (*p == ' ' || *p == '\t')
+				p++;
+			if (*p) {
+				int err = fn(p);
+
+				if (err)
+					return err;
+			}
+		}
+		if (i >= len)
+			break;
+	}
+	return 0;
+}
+
+/*
+ * Check pass: syntax, known keys, and the osrelease prefix. Nothing is applied
+ * here, so one bad token rejects the whole write and the module keeps serving
+ * what it had (fail closed).
+ */
+static int mirage_check_token(char *tok)
+{
+	char *val;
+
+	if (!strcmp(tok, "on") || !strcmp(tok, "off") || !strcmp(tok, "reset"))
+		return 0;
+
+	val = strchr(tok, '=');
+	if (!val)
+		return -EINVAL;
+	*val++ = '\0';
+
+	if (!strcmp(tok, "model") || !strcmp(tok, "serial") ||
+	    !strcmp(tok, "fingerprint") || !strcmp(tok, "nodename") ||
+	    !strcmp(tok, "version") || !strcmp(tok, "ostype") ||
+	    !strcmp(tok, "sysname") || !strcmp(tok, "machine"))
+		return 0;
+
+	if (!strcmp(tok, "osrelease") || !strcmp(tok, "release")) {
+		if (strncmp(val, MIRAGE_KREL, strlen(MIRAGE_KREL)) != 0) {
+			pr_warn("osrelease=%s refused: must start with %s\n",
+				val, MIRAGE_KREL);
+			return -EINVAL;
+		}
+		return 0;
+	}
+
+	pr_warn("unknown key refused\n");
+	return -EINVAL;
+}
+
 static ssize_t mirage_write(struct file *file, const char __user *ubuf,
 			    size_t count, loff_t *ppos)
 {
 	char *buf = write_buf;
 	long len;
-	size_t i = 0;
-	int err = 0;
+	int err;
 
 	if (count == 0 || count >= INBUF_MAX)
 		return -EINVAL;
@@ -201,38 +280,9 @@ static ssize_t mirage_write(struct file *file, const char __user *ubuf,
 	}
 	buf[count] = '\0';
 
-	for (;;) {
-		size_t start = i, n;
-		char tok[FP_LEN + 16];
-		char *p;
-
-		while (i < (size_t)len && buf[i] != ';' &&
-		       buf[i] != '\n' && buf[i] != '\r')
-			i++;
-		n = i - start;
-		while (i < (size_t)len && (buf[i] == ';' || buf[i] == '\n' ||
-					   buf[i] == '\r'))
-			i++;
-
-		if (n) {
-			if (n >= sizeof(tok)) {
-				err = -EINVAL;
-				break;
-			}
-			memcpy(tok, buf + start, n);
-			tok[n] = '\0';
-			p = tok;
-			while (*p == ' ' || *p == '\t')
-				p++;
-			if (*p) {
-				err = mirage_token(p);
-				if (err)
-					break;
-			}
-		}
-		if (i >= (size_t)len)
-			break;
-	}
+	err = mirage_walk(buf, len, mirage_check_token);
+	if (!err)
+		err = mirage_walk(buf, len, mirage_token);
 	mutex_unlock(&st_lock);
 
 	if (err)
@@ -240,18 +290,19 @@ static ssize_t mirage_write(struct file *file, const char __user *ubuf,
 	return count;
 }
 
+/* Read side: the same keys the app writes, plus state=on|off. */
 static int mirage_show(struct seq_file *m, void *v)
 {
 	mutex_lock(&st_lock);
-	seq_printf(m, "enabled: %d\n", st.enabled ? 1 : 0);
-	seq_printf(m, "sysname: %s\n", init_uts_ns.name.sysname);
-	seq_printf(m, "nodename: %s\n", init_uts_ns.name.nodename);
-	seq_printf(m, "release: %s\n", init_uts_ns.name.release);
-	seq_printf(m, "version: %s\n", init_uts_ns.name.version);
-	seq_printf(m, "machine: %s\n", init_uts_ns.name.machine);
-	seq_printf(m, "model: %s\n", st.model);
-	seq_printf(m, "serial: %s\n", st.serial);
-	seq_printf(m, "fingerprint: %s\n", st.fingerprint);
+	seq_printf(m, "state=%s\n", st.enabled ? "on" : "off");
+	seq_printf(m, "model=%s\n", st.model);
+	seq_printf(m, "serial=%s\n", st.serial);
+	seq_printf(m, "fingerprint=%s\n", st.fingerprint);
+	seq_printf(m, "osrelease=%s\n", init_uts_ns.name.release);
+	seq_printf(m, "nodename=%s\n", init_uts_ns.name.nodename);
+	seq_printf(m, "version=%s\n", init_uts_ns.name.version);
+	seq_printf(m, "ostype=%s\n", init_uts_ns.name.sysname);
+	seq_printf(m, "machine=%s\n", init_uts_ns.name.machine);
 	mutex_unlock(&st_lock);
 	return 0;
 }
@@ -301,4 +352,4 @@ module_exit(mirage_exit);
 MODULE_LICENSE("GPL");
 MODULE_DESCRIPTION("Mirage kernel device identity for 5.10.240-DragonHeart");
 MODULE_AUTHOR("jisson4k");
-MODULE_VERSION("0.1.0");
+MODULE_VERSION("0.1.1");

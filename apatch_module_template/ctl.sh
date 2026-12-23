@@ -29,7 +29,7 @@ case "$1" in
     if insmod "$KO"; then
       rm -f $STATE/loading
       echo "mirage_km loaded"
-      echo "Write fake values, then switch on: echo 'model=Pixel 8;on' > $CTL"
+      echo "Write fake values, then switch on: echo 'model=Pixel 8; osrelease=5.10.240-DragonHeart-mirage; on' > $CTL"
     else
       rc=$?; rm -f $STATE/loading; echo "insmod failed ($rc). See: dmesg | grep -i mirage_km"; exit $rc
     fi ;;
