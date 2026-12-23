@@ -37,9 +37,10 @@ class KmBridgeTest {
         val line = KmBridge.controlLine(mapOf("model" to "Pixel;8\nrogue=1", "serial" to "abc"), on = true)
         assertTrue(line.contains("model=Pixel 8"))
         assertFalse(line.contains("\n"))
-        // the injected newline and ';' cannot start a new pair: 5 pairs, 4 separators
+        // the injected newline and ';' cannot start a new pair: model, serial,
+        // osrelease, nodename, ostype, on
         val pairs = line.split("; ")
-        assertEquals(5, pairs.size)
+        assertEquals(6, pairs.size)
         assertEquals("on", pairs.last())
         assertEquals(1, pairs.count { it.startsWith("model=") })
     }
